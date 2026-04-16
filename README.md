@@ -23,6 +23,34 @@
 - UI: Tailwind + shadcn/ui
 - 상태 관리: Zustand
 
+## 프로젝트 구조
+
+```
+<repo 루트>/
+├── CLAUDE.md          # Claude Code 운영 규칙 (필독)
+├── README.md          # 이 파일
+├── .gitignore
+├── 기획문서/          # 모든 기획/설계/의사결정 문서 (.md) + 와이어프레임
+└── code/              # 앱 코드 일체
+    ├── package.json
+    ├── tsconfig*.json
+    ├── electron.vite.config.ts
+    └── src/
+        ├── main/      # Electron Main 프로세스
+        ├── preload/   # Preload 스크립트
+        ├── renderer/  # React UI
+        └── shared/    # Main ↔ Renderer 공유 타입
+```
+
+**실행 명령은 반드시 `code/` 폴더에서**:
+```bash
+cd code
+npm install
+npm run dev       # 개발 서버 실행 (Electron 창 뜸)
+npm run build     # 프로덕션 빌드
+npm run typecheck # 타입 체크
+```
+
 ## 문서
 
 - [기획 개요](./기획문서/00-프로젝트_개요.md)
