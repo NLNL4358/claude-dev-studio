@@ -1,0 +1,71 @@
+# ─── Node ────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+package-lock.json.backup
+
+# ─── Env & Secrets (절대 커밋 금지) ───────
+.env
+.env.local
+.env.*.local
+.env.production
+*.pem
+*.key
+
+# ─── Build Outputs ───────────────────────
+dist/
+out/
+build/
+.vite/
+.turbo/
+release/
+
+# ─── electron-builder ────────────────────
+electron-builder-effective-config.yaml
+*.exe
+*.dmg
+*.AppImage
+*.snap
+*.deb
+*.rpm
+
+# ─── Testing ─────────────────────────────
+coverage/
+.nyc_output/
+*.lcov
+
+# ─── IDE ─────────────────────────────────
+.idea/
+.vscode/settings.json
+.vscode/launch.json
+.vscode/tasks.json
+*.swp
+*.swo
+
+# ─── OS ──────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# ─── Logs ────────────────────────────────
+logs/
+*.log
+
+# ─── App Local Data ──────────────────────
+# 앱 실행 시 생성되는 로컬 DB/캐시 (소스트리에 없어야 함)
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# ─── MCP 관련 (프로젝트 자동 생성물) ──────
+.mcp.json.backup-*
+
+# ─── 임시 파일 ────────────────────────────
+*.tmp
+*.bak
+tmp/
+temp/
