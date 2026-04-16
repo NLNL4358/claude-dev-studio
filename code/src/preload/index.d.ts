@@ -1,11 +1,10 @@
-import { ElectronAPI } from '@electron-toolkit/preload';
+import type { ElectronAPI } from '@electron-toolkit/preload';
+import type { AppApi } from './index';
 
 declare global {
   interface Window {
     electron: ElectronAPI;
-    api: {
-      getVersion: () => Promise<string>;
-    };
+    api: AppApi;
   }
 }
 
