@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 :root {
   color-scheme: dark;
   font-family:
@@ -7,12 +11,6 @@
     BlinkMacSystemFont,
     sans-serif;
   -webkit-font-smoothing: antialiased;
-  background-color: #1e1e1e;
-  color: #e0e0e0;
-}
-
-* {
-  box-sizing: border-box;
 }
 
 html,
@@ -21,24 +19,19 @@ body,
   margin: 0;
   padding: 0;
   height: 100%;
+  background-color: #1e1e1e;
+  color: #e0e0e0;
 }
 
-.app-bootstrap {
-  padding: 24px;
+* {
+  box-sizing: border-box;
 }
 
-.app-bootstrap h1 {
-  margin-top: 0;
+/* react-resizable-panels 핸들 기본 스타일 */
+[data-panel-resize-handle-enabled='true'] {
+  transition: background-color 120ms ease;
 }
-
-.app-bootstrap code {
-  background: #2d2d30;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
-}
-
-.app-bootstrap .hint {
-  color: #8a8a8a;
-  font-size: 0.9em;
+[data-panel-resize-handle-enabled='true']:hover,
+[data-panel-resize-handle-enabled='true'][data-resize-handle-active='true'] {
+  background-color: #0e8cff;
 }
