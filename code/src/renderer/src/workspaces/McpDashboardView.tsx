@@ -124,7 +124,7 @@ export default function McpDashboardView(): JSX.Element {
   }, [active?.id, connections.length]);
 
   if (!active) {
-    return <div className="text-app-text-muted text-sm">프로젝트를 선택하세요.</div>;
+    return <div className="panel-empty">프로젝트를 선택하세요.</div>;
   }
 
   return (
@@ -135,7 +135,7 @@ export default function McpDashboardView(): JSX.Element {
           type="button"
           onClick={runDiagnosis}
           disabled={checking}
-          className="inline-flex items-center gap-1 text-xs bg-app-bg-tertiary border border-white/5 rounded px-3 py-1.5 hover:bg-white/5 disabled:opacity-50"
+          className="btn-secondary text-xs"
         >
           <RefreshCw size={12} className={checking ? 'animate-spin' : ''} />
           재검사

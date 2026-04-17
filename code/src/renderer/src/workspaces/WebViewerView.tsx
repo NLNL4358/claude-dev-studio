@@ -78,7 +78,7 @@ export default function WebViewerView(): JSX.Element {
 
   if (!active) {
     return (
-      <div className="text-app-text-muted text-sm">
+      <div className="panel-empty">
         프로젝트를 선택하세요.
       </div>
     );
@@ -145,7 +145,7 @@ export default function WebViewerView(): JSX.Element {
             allowpopups="true"
           />
         ) : (
-          <div className="flex items-center justify-center h-full text-app-text-muted text-sm">
+          <div className="flex items-center justify-center h-full panel-empty">
             <div className="text-center space-y-2">
               <p>기본 웹 URL이 설정되지 않았습니다.</p>
               <p className="text-xs">

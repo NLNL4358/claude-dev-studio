@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Settings, FileText, Trash2 } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import { useProjectStore } from '@renderer/stores/projectStore';
+import NewProjectModal from '@renderer/components/NewProjectModal';
 
 /**
  * 왼쪽 프로젝트 목록 패널 (03-UI_설계.md §2)
@@ -10,16 +11,15 @@ import { useProjectStore } from '@renderer/stores/projectStore';
 export default function ProjectListPanel(): JSX.Element {
   const { projects, activeId, loadAll, setActive, create, remove, loading, error } =
     useProjectStore();
+  const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
 
-  const handleNew = async (): Promise<void> => {
-    const name = window.prompt('새 프로젝트 이름을 입력하세요:');
-    if (!name || !name.trim()) return;
+  const handleCreate = async (name: string): Promise<void> => {
     await create({
-      name: name.trim(),
+      name,
       description: null,
       codePathFrontend: null,
       codePathBackend: null,
@@ -38,13 +38,17 @@ export default function ProjectListPanel(): JSX.Element {
       <div className="p-3 border-b border-white/5">
         <button
           type="button"
-          onClick={handleNew}
-          className="flex items-center justify-center gap-2 w-full rounded-md bg-app-accent/10 hover:bg-app-accent/20 text-app-accent py-2 text-sm font-medium transition-colors"
+          onClick={() => setModalOpen(true)}
+          className="btn-soft-accent"
         >
           <Plus size={16} />
           새 프로젝트
         </button>
       </div>
+
+      {modalOpen && (
+        <NewProjectModal onClose={() => setModalOpen(false)} onSubmit={handleCreate} />
+      )}
 
       <nav className="flex-1 overflow-y-auto p-2 space-y-1">
         {loading && projects.length === 0 && (
@@ -65,12 +69,7 @@ export default function ProjectListPanel(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setActive(p.id)}
-                className={cn(
-                  'flex items-center gap-2 w-full px-2 py-2 rounded-md text-sm text-left transition-colors',
-                  isActive
-                    ? 'bg-app-accent/15 text-app-text-primary'
-                    : 'hover:bg-white/5 text-app-text-primary/80'
-                )}
+                className={cn('project-item w-full text-left', isActive && 'project-item-active')}
               >
                 <span
                   className="h-2 w-2 rounded-full flex-shrink-0 bg-app-text-muted"
@@ -84,7 +83,7 @@ export default function ProjectListPanel(): JSX.Element {
                   e.stopPropagation();
                   handleDelete(p.id, p.name);
                 }}
-                className="absolute right-1 top-1/2 -translate-y-1/2 p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-app-danger/20 hover:text-app-danger transition-opacity"
+                className="btn-icon-danger"
                 aria-label={`${p.name} 삭제`}
               >
                 <Trash2 size={12} />

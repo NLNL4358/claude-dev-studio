@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
+import { Save, Plus, Trash2, Database } from 'lucide-react';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
+import { useConnectionStore, selectConnections } from '@renderer/stores/connectionStore';
+import ConnectionFormModal from '@renderer/components/ConnectionFormModal';
 
 /**
  * 중앙 "정보" 탭의 컨텐츠: 프로젝트 메타데이터 편집.
@@ -9,6 +11,9 @@ import { useProjectStore, selectActiveProject } from '@renderer/stores/projectSt
 export default function ProjectInfoView(): JSX.Element {
   const active = useProjectStore(selectActiveProject);
   const update = useProjectStore((s) => s.update);
+  const connections = useConnectionStore(selectConnections(active?.id ?? null));
+  const loadConnections = useConnectionStore((s) => s.load);
+  const removeConnection = useConnectionStore((s) => s.remove);
 
   const [form, setForm] = useState({
     name: '',
@@ -18,6 +23,7 @@ export default function ProjectInfoView(): JSX.Element {
     defaultWebUrl: ''
   });
   const [saved, setSaved] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
     if (active) {
@@ -28,12 +34,13 @@ export default function ProjectInfoView(): JSX.Element {
         codePathBackend: active.codePathBackend ?? '',
         defaultWebUrl: active.defaultWebUrl ?? ''
       });
+      loadConnections(active.id);
     }
-  }, [active]);
+  }, [active, loadConnections]);
 
   if (!active) {
     return (
-      <div className="text-app-text-muted text-sm">
+      <div className="panel-empty">
         왼쪽에서 프로젝트를 선택하거나 새로 만드세요.
       </div>
     );
@@ -60,7 +67,7 @@ export default function ProjectInfoView(): JSX.Element {
           type="text"
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
-          className="w-full bg-app-bg-tertiary border border-white/5 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-app-accent/50"
+          className="input-field"
         />
       </Field>
 
@@ -69,13 +76,13 @@ export default function ProjectInfoView(): JSX.Element {
           rows={3}
           value={form.description}
           onChange={(e) => setForm({ ...form, description: e.target.value })}
-          className="w-full bg-app-bg-tertiary border border-white/5 rounded-md px-3 py-2 text-sm resize-y focus:outline-none focus:border-app-accent/50"
+          className="input-textarea"
           placeholder="이 프로젝트가 어떤 성격인지 자유롭게 기록하세요. Claude에게 맥락을 제공합니다."
         />
       </Field>
 
-      <div className="border-t border-white/5 pt-4">
-        <h3 className="text-sm font-semibold text-app-text-primary/80 mb-3">코드 경로</h3>
+      <div className="form-section">
+        <h3 className="form-section-title">코드 경로</h3>
 
         <div className="space-y-3">
           <Field label="프론트엔드">
@@ -84,7 +91,7 @@ export default function ProjectInfoView(): JSX.Element {
               value={form.codePathFrontend}
               onChange={(e) => setForm({ ...form, codePathFrontend: e.target.value })}
               placeholder="D:\\projects\\my-app\\frontend"
-              className="w-full bg-app-bg-tertiary border border-white/5 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-app-accent/50 font-mono"
+              className="input-field-mono"
             />
           </Field>
           <Field label="백엔드">
@@ -93,7 +100,7 @@ export default function ProjectInfoView(): JSX.Element {
               value={form.codePathBackend}
               onChange={(e) => setForm({ ...form, codePathBackend: e.target.value })}
               placeholder="D:\\projects\\my-app\\backend"
-              className="w-full bg-app-bg-tertiary border border-white/5 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-app-accent/50 font-mono"
+              className="input-field-mono"
             />
           </Field>
           <Field label="기본 웹 URL">
@@ -102,28 +109,85 @@ export default function ProjectInfoView(): JSX.Element {
               value={form.defaultWebUrl}
               onChange={(e) => setForm({ ...form, defaultWebUrl: e.target.value })}
               placeholder="http://localhost:3000"
-              className="w-full bg-app-bg-tertiary border border-white/5 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-app-accent/50 font-mono"
+              className="input-field-mono"
             />
           </Field>
         </div>
       </div>
 
-      <div className="border-t border-white/5 pt-4">
-        <h3 className="text-sm font-semibold text-app-text-primary/80 mb-3">DB 연결</h3>
-        <p className="text-xs text-app-text-muted">Phase 7에서 구현됩니다.</p>
+      <div className="form-section">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="form-section-title mb-0">DB 연결</h3>
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => setModalOpen(true)}
+          >
+            <Plus size={14} />
+            연결 추가
+          </button>
+        </div>
+
+        {connections.length === 0 ? (
+          <p className="input-help">등록된 DB 연결이 없습니다. 우측 상단에서 추가하세요.</p>
+        ) : (
+          <ul className="space-y-2">
+            {connections.map((c) => (
+              <li
+                key={c.id}
+                className="flex items-center gap-3 p-2.5 bg-app-bg-tertiary border border-white/5 rounded-md"
+              >
+                <Database size={16} className="text-app-accent flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium text-app-text-primary truncate">
+                    {c.alias}
+                  </div>
+                  <div className="text-xs text-app-text-muted font-mono truncate">
+                    {c.dbType}://{c.username}@{c.host}:{c.port}/{c.databaseName}
+                  </div>
+                </div>
+                <span className={c.environment === 'prod' ? 'badge-danger' : 'badge-muted'}>
+                  {c.environment}
+                </span>
+                <span className={c.accessMode === 'readonly' ? 'badge-success' : 'badge-warning'}>
+                  {c.accessMode === 'readonly' ? 'RO' : 'RW'}
+                </span>
+                <button
+                  type="button"
+                  className="p-1 rounded text-app-text-muted hover:text-app-danger hover:bg-app-danger/10 transition-colors"
+                  title="삭제"
+                  onClick={() => {
+                    if (confirm(`"${c.alias}" 연결을 삭제하시겠습니까?`)) {
+                      removeConnection(active.id, c.id);
+                    }
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="flex items-center gap-3 pt-2">
         <button
           type="button"
           onClick={handleSave}
-          className="inline-flex items-center gap-2 bg-app-accent hover:bg-app-accent/90 text-white rounded-md px-4 py-2 text-sm font-medium transition-colors"
+          className="btn-primary"
         >
           <Save size={14} />
           저장
         </button>
         {saved && <span className="text-sm text-app-success">✓ 저장되었습니다.</span>}
       </div>
+
+      {modalOpen && (
+        <ConnectionFormModal
+          projectId={active.id}
+          onClose={() => setModalOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -137,7 +201,7 @@ function Field({
 }): JSX.Element {
   return (
     <label className="block">
-      <span className="block text-xs text-app-text-muted mb-1.5">{label}</span>
+      <span className="input-label">{label}</span>
       {children}
     </label>
   );

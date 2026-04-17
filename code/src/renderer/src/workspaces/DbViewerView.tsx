@@ -27,12 +27,12 @@ export default function DbViewerView(): JSX.Element {
   }, [active?.id]);
 
   if (!active) {
-    return <div className="text-app-text-muted text-sm">프로젝트를 선택하세요.</div>;
+    return <div className="panel-empty">프로젝트를 선택하세요.</div>;
   }
 
   if (connections.length === 0) {
     return (
-      <div className="text-app-text-muted text-sm space-y-2">
+      <div className="panel-empty space-y-2">
         <p>등록된 DB 연결이 없습니다.</p>
         <p className="text-xs">"정보" 탭에서 DB 연결을 추가하세요. (Phase 7 UI 확장 예정)</p>
       </div>
@@ -177,7 +177,7 @@ function ExplorerPane({ connId }: { connId: string }): JSX.Element {
             value={sql}
             onChange={(e) => setSql(e.target.value)}
             rows={3}
-            className="w-full bg-app-bg-tertiary border border-white/5 rounded p-2 font-mono text-xs resize-y focus:outline-none focus:border-app-accent/50"
+            className="input-textarea font-mono text-xs"
             placeholder="SELECT * FROM ..."
           />
           <div className="flex items-center gap-2 mt-2">
@@ -185,7 +185,7 @@ function ExplorerPane({ connId }: { connId: string }): JSX.Element {
               type="button"
               onClick={runQuery}
               disabled={running || !sql.trim()}
-              className="inline-flex items-center gap-1 bg-app-accent text-white text-xs rounded px-3 py-1.5 hover:bg-app-accent/90 disabled:opacity-50"
+              className="btn-primary text-xs px-3 py-1.5"
             >
               <Play size={10} />
               {running ? '실행 중...' : '실행'}
@@ -208,7 +208,7 @@ function ExplorerPane({ connId }: { connId: string }): JSX.Element {
               <thead>
                 <tr>
                   {result.fields.map((f) => (
-                    <th key={f} className="text-left px-2 py-1 bg-app-bg-secondary border-b border-white/5 text-app-text-muted font-medium sticky top-0">
+                    <th key={f} className="table-header-cell">
                       {f}
                     </th>
                   ))}

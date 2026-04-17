@@ -43,10 +43,8 @@ export default function WorkspacePanel(): JSX.Element {
               type="button"
               onClick={() => setActive(tab.key)}
               className={cn(
-                'flex items-center gap-1.5 px-3 py-2 text-sm rounded-t-md transition-colors relative',
-                isActive
-                  ? 'bg-app-bg-primary text-app-text-primary'
-                  : 'text-app-text-muted hover:text-app-text-primary hover:bg-white/5'
+                'tab-button flex items-center gap-1.5 relative',
+                isActive && 'tab-button-active'
               )}
             >
               <Icon size={14} />

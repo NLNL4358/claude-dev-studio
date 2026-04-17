@@ -1,0 +1,173 @@
+@layer components {
+  /* ==========================================================================
+     Buttons
+     ========================================================================== */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed bg-app-accent hover:bg-app-accent/90 text-white px-4 py-2;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed bg-app-bg-tertiary border border-white/5 hover:bg-white/5 text-app-text-primary;
+  }
+  .btn-soft-accent {
+    @apply inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed w-full bg-app-accent/10 hover:bg-app-accent/20 text-app-accent py-2;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed bg-transparent hover:bg-white/5 text-app-text-primary;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed bg-app-danger/15 hover:bg-app-danger/25 text-app-danger;
+  }
+  .btn-icon-danger {
+    @apply absolute right-1 top-1/2 -translate-y-1/2 p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-app-danger/20 hover:text-app-danger transition-opacity;
+  }
+
+  /* ==========================================================================
+     Inputs
+     ========================================================================== */
+  .input-field {
+    @apply w-full bg-app-bg-tertiary border border-white/5 rounded-md px-3 py-2 text-sm text-app-text-primary placeholder:text-app-text-muted focus:outline-none focus:border-app-accent/50 disabled:opacity-60;
+  }
+  .input-field-mono {
+    @apply w-full bg-app-bg-tertiary border border-white/5 rounded-md px-3 py-2 text-sm text-app-text-primary placeholder:text-app-text-muted focus:outline-none focus:border-app-accent/50 disabled:opacity-60 font-mono;
+  }
+  .input-textarea {
+    @apply w-full bg-app-bg-tertiary border border-white/5 rounded-md px-3 py-2 text-sm text-app-text-primary placeholder:text-app-text-muted focus:outline-none focus:border-app-accent/50 disabled:opacity-60 resize-y;
+  }
+  .select-field {
+    @apply w-full bg-app-bg-tertiary border border-white/5 rounded-md px-3 py-2 text-sm text-app-text-primary focus:outline-none focus:border-app-accent/50 disabled:opacity-60 appearance-none pr-8;
+  }
+  .input-chat {
+    @apply flex-1 bg-app-bg-tertiary text-sm rounded-md p-2 text-app-text-primary placeholder:text-app-text-muted resize-none border border-white/5 focus:outline-none focus:border-app-accent/50 disabled:opacity-60;
+  }
+  .input-label {
+    @apply block text-xs text-app-text-muted mb-1.5;
+  }
+  .input-help {
+    @apply text-xs text-app-text-muted mt-1;
+  }
+  .input-error {
+    @apply text-xs text-app-danger mt-1;
+  }
+
+  /* ==========================================================================
+     Form / Section
+     ========================================================================== */
+  .form-section {
+    @apply border-t border-white/5 pt-4;
+  }
+  .form-section-title {
+    @apply text-sm font-semibold text-app-text-primary/80 mb-3;
+  }
+  .panel-empty {
+    @apply text-app-text-muted text-sm;
+  }
+
+  /* ==========================================================================
+     Tabs
+     ========================================================================== */
+  .tab-button {
+    @apply px-3 py-1.5 text-sm rounded-t-md border-b-2 border-transparent text-app-text-muted hover:text-app-text-primary transition-colors;
+  }
+  .tab-button-active {
+    @apply text-app-text-primary border-app-accent;
+  }
+
+  /* ==========================================================================
+     Tables
+     ========================================================================== */
+  .table-header-cell {
+    @apply text-left px-2 py-1 bg-app-bg-secondary border-b border-white/5 sticky top-0 text-xs font-semibold text-app-text-primary/80;
+  }
+  .table-cell {
+    @apply px-2 py-1 border-b border-white/5 text-sm align-top;
+  }
+  .table-row-hover {
+    @apply hover:bg-white/5;
+  }
+
+  /* ==========================================================================
+     Chat messages
+     ========================================================================== */
+  .message-bubble {
+    @apply rounded-lg p-2.5 text-sm whitespace-pre-wrap;
+  }
+  .message-bubble-user {
+    @apply rounded-lg p-2.5 text-sm whitespace-pre-wrap bg-app-accent/15 text-app-text-primary;
+  }
+  .message-bubble-assistant {
+    @apply rounded-lg p-2.5 text-sm whitespace-pre-wrap bg-app-bg-tertiary text-app-text-primary;
+  }
+  .message-bubble-system {
+    @apply rounded-lg p-2.5 whitespace-pre-wrap bg-transparent text-app-text-muted text-xs italic;
+  }
+
+  /* ==========================================================================
+     Badges
+     ========================================================================== */
+  .badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium;
+  }
+  .badge-success {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-app-success/15 text-app-success;
+  }
+  .badge-warning {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-app-warning/15 text-app-warning;
+  }
+  .badge-danger {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-app-danger/15 text-app-danger;
+  }
+  .badge-muted {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-white/5 text-app-text-muted;
+  }
+
+  /* ==========================================================================
+     Cards / containers
+     ========================================================================== */
+  .card {
+    @apply bg-app-bg-secondary border border-white/5 rounded-md p-3;
+  }
+  .card-header {
+    @apply flex items-center justify-between mb-2;
+  }
+
+  /* ==========================================================================
+     Modal
+     ========================================================================== */
+  .modal-overlay {
+    @apply fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4;
+  }
+  .modal-card {
+    @apply bg-app-bg-secondary border border-white/10 rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto;
+  }
+  .modal-card-lg {
+    @apply bg-app-bg-secondary border border-white/10 rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto;
+  }
+  .modal-header {
+    @apply flex items-center justify-between px-5 py-3 border-b border-white/5;
+  }
+  .modal-title {
+    @apply text-base font-semibold text-app-text-primary;
+  }
+  .modal-body {
+    @apply px-5 py-4 space-y-4;
+  }
+  .modal-footer {
+    @apply flex items-center justify-end gap-2 px-5 py-3 border-t border-white/5;
+  }
+  .modal-close {
+    @apply p-1 rounded text-app-text-muted hover:text-app-text-primary hover:bg-white/5 transition-colors;
+  }
+
+  /* ==========================================================================
+     Project list item (left panel)
+     ========================================================================== */
+  .project-item {
+    @apply relative flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm hover:bg-white/5 transition-colors cursor-pointer;
+  }
+  .project-item-active {
+    @apply bg-app-accent/10 text-app-accent;
+  }
+}

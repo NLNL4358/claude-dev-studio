@@ -203,7 +203,7 @@ export default function ChatPanel(): JSX.Element {
             placeholder={alive ? '메시지 입력... (Enter로 전송)' : '세션을 시작하세요'}
             rows={3}
             disabled={!alive}
-            className="flex-1 bg-app-bg-tertiary text-sm rounded-md p-2 text-app-text-primary placeholder:text-app-text-muted resize-none border border-white/5 focus:outline-none focus:border-app-accent/50 disabled:opacity-60"
+            className="input-chat"
           />
           <button
             type="button"
@@ -229,7 +229,7 @@ function MessageBubble({
 }): JSX.Element {
   if (role === 'system') {
     return (
-      <div className="text-xs text-app-text-muted text-center py-1 italic">{content}</div>
+      <div className="message-bubble-system text-center py-1">{content}</div>
     );
   }
   const isUser = role === 'user';
@@ -243,12 +243,7 @@ function MessageBubble({
       >
         {isUser ? <User size={12} /> : <Bot size={12} />}
       </div>
-      <div
-        className={cn(
-          'flex-1 rounded-lg p-2.5 text-sm whitespace-pre-wrap',
-          isUser ? 'bg-app-accent/10' : 'bg-app-bg-tertiary'
-        )}
-      >
+      <div className={cn('flex-1', isUser ? 'message-bubble-user' : 'message-bubble-assistant')}>
         {content}
       </div>
     </div>
