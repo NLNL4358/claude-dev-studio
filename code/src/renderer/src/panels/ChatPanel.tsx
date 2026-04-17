@@ -1,71 +1,214 @@
-import { useState } from 'react';
-import { Send, Bot, User } from 'lucide-react';
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { Send, Bot, User, Play, Square } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
+import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
 
 /**
  * 오른쪽 Claude 채팅 패널 (03-UI_설계.md §5)
- * Phase 4는 정적 목업. Phase 9에서 Claude Code CLI 연동으로 교체.
+ * Claude Code CLI 세션과 연동.
  */
 
-interface MockMessage {
+interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'system';
   content: string;
+  timestamp: number;
 }
 
-const mockMessages: MockMessage[] = [
-  {
-    id: '1',
-    role: 'user',
-    content: '이 패널은 Phase 9에서 실제 Claude Code CLI와 연동됩니다.'
-  },
-  {
-    id: '2',
-    role: 'assistant',
-    content:
-      '현재는 정적 목업입니다. 3-컬럼 레이아웃과 리사이즈 동작을 확인하기 위한 플레이스홀더예요.'
-  }
-];
-
 export default function ChatPanel(): JSX.Element {
+  const active = useProjectStore(selectActiveProject);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
+  const [alive, setAlive] = useState(false);
+  const bufferRef = useRef('');
+  const sessionIdRef = useRef<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const sessionId = active ? `session-${active.id}` : null;
+  const cwd = active?.codePathBackend ?? active?.codePathFrontend ?? null;
+
+  // 스트림 이벤트 바인딩 (한 번만)
+  useEffect(() => {
+    window.api.claude.onStream((sid, text) => {
+      if (sid !== sessionIdRef.current) return;
+      bufferRef.current += text;
+      // 메시지 목록에서 마지막 assistant 메시지 갱신 (스트리밍 청크 병합)
+      setMessages((prev) => {
+        const last = prev[prev.length - 1];
+        if (last?.role === 'assistant' && last.id === 'streaming') {
+          return [...prev.slice(0, -1), { ...last, content: bufferRef.current }];
+        } else {
+          return [
+            ...prev,
+            { id: 'streaming', role: 'assistant', content: bufferRef.current, timestamp: Date.now() }
+          ];
+        }
+      });
+    });
+
+    window.api.claude.onExit((sid, code) => {
+      if (sid !== sessionIdRef.current) return;
+      setAlive(false);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `sys-${Date.now()}`,
+          role: 'system',
+          content: `세션 종료 (코드: ${code})`,
+          timestamp: Date.now()
+        }
+      ]);
+    });
+
+    window.api.claude.onError((sid, error) => {
+      if (sid !== sessionIdRef.current) return;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          role: 'system',
+          content: `오류: ${error}`,
+          timestamp: Date.now()
+        }
+      ]);
+    });
+  }, []);
+
+  // 프로젝트 전환 시 세션 교체
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+    setMessages([]);
+    bufferRef.current = '';
+    if (sessionId) {
+      window.api.claude.status(sessionId).then(({ alive: a }) => setAlive(a));
+    } else {
+      setAlive(false);
+    }
+  }, [sessionId]);
+
+  // 자동 스크롤
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages]);
+
+  const handleStart = useCallback(async () => {
+    if (!sessionId || !cwd) return;
+    const res = await window.api.claude.start(sessionId, cwd);
+    if (res.ok) {
+      setAlive(true);
+      setMessages([
+        {
+          id: `sys-${Date.now()}`,
+          role: 'system',
+          content: `Claude 세션 시작 (cwd: ${cwd})`,
+          timestamp: Date.now()
+        }
+      ]);
+    }
+  }, [sessionId, cwd]);
+
+  const handleStop = useCallback(async () => {
+    if (!sessionId) return;
+    await window.api.claude.stop(sessionId);
+    setAlive(false);
+  }, [sessionId]);
+
+  const handleSend = useCallback(async () => {
+    if (!input.trim() || !sessionId || !alive) return;
+    const text = input.trim();
+    setInput('');
+    bufferRef.current = '';
+
+    setMessages((prev) => [
+      ...prev,
+      { id: `user-${Date.now()}`, role: 'user', content: text, timestamp: Date.now() }
+    ]);
+
+    await window.api.claude.send(sessionId, text);
+  }, [input, sessionId, alive]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
 
   return (
     <aside className="flex h-full flex-col bg-app-bg-secondary border-l border-white/5">
-      {/* 상단: 세션 선택 (목업) */}
+      {/* 상단 */}
       <div className="p-3 border-b border-white/5 flex items-center justify-between">
         <span className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">
           Claude Code
         </span>
-        <select
-          className="text-xs bg-app-bg-tertiary text-app-text-primary rounded px-2 py-1 border border-white/5"
-          defaultValue="default"
-        >
-          <option value="default">기본 세션</option>
-        </select>
+        <div className="flex items-center gap-1">
+          {alive ? (
+            <button
+              type="button"
+              onClick={handleStop}
+              className="p-1 rounded hover:bg-app-danger/20 text-app-danger text-xs"
+              title="세션 중지"
+            >
+              <Square size={12} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleStart}
+              disabled={!cwd}
+              className="p-1 rounded hover:bg-app-success/20 text-app-success text-xs disabled:opacity-30"
+              title={cwd ? '세션 시작' : '코드 경로를 먼저 설정하세요'}
+            >
+              <Play size={12} />
+            </button>
+          )}
+          <span
+            className={cn(
+              'h-2 w-2 rounded-full ml-1',
+              alive ? 'bg-app-success' : 'bg-app-text-muted'
+            )}
+          />
+        </div>
       </div>
 
-      {/* 메시지 목록 */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {mockMessages.map((msg) => (
+      {/* 메시지 */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3">
+        {!active && (
+          <div className="text-xs text-app-text-muted text-center py-8">
+            프로젝트를 선택하세요.
+          </div>
+        )}
+        {active && messages.length === 0 && !alive && (
+          <div className="text-xs text-app-text-muted text-center py-8">
+            ▶ 버튼으로 Claude 세션을 시작하세요.
+            {!cwd && (
+              <p className="mt-2 text-app-warning">
+                ⚠ "정보" 탭에서 코드 경로를 먼저 설정해야 합니다.
+              </p>
+            )}
+          </div>
+        )}
+        {messages.map((msg) => (
           <MessageBubble key={msg.id} role={msg.role} content={msg.content} />
         ))}
       </div>
 
-      {/* 입력 영역 */}
+      {/* 입력 */}
       <div className="border-t border-white/5 p-3">
         <div className="flex items-end gap-2">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="명령 입력... (Phase 9에서 활성화)"
+            onKeyDown={handleKeyDown}
+            placeholder={alive ? '메시지 입력... (Enter로 전송)' : '세션을 시작하세요'}
             rows={3}
-            disabled
+            disabled={!alive}
             className="flex-1 bg-app-bg-tertiary text-sm rounded-md p-2 text-app-text-primary placeholder:text-app-text-muted resize-none border border-white/5 focus:outline-none focus:border-app-accent/50 disabled:opacity-60"
           />
           <button
             type="button"
-            disabled
+            onClick={handleSend}
+            disabled={!alive || !input.trim()}
             className="p-2 bg-app-accent text-white rounded-md hover:bg-app-accent/90 disabled:opacity-60 transition-colors"
             aria-label="전송"
           >
@@ -77,7 +220,18 @@ export default function ChatPanel(): JSX.Element {
   );
 }
 
-function MessageBubble({ role, content }: { role: 'user' | 'assistant'; content: string }): JSX.Element {
+function MessageBubble({
+  role,
+  content
+}: {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+}): JSX.Element {
+  if (role === 'system') {
+    return (
+      <div className="text-xs text-app-text-muted text-center py-1 italic">{content}</div>
+    );
+  }
   const isUser = role === 'user';
   return (
     <div className={cn('flex gap-2', isUser ? 'flex-row-reverse' : 'flex-row')}>
@@ -91,10 +245,8 @@ function MessageBubble({ role, content }: { role: 'user' | 'assistant'; content:
       </div>
       <div
         className={cn(
-          'flex-1 rounded-lg p-2.5 text-sm',
-          isUser
-            ? 'bg-app-accent/10 text-app-text-primary'
-            : 'bg-app-bg-tertiary text-app-text-primary'
+          'flex-1 rounded-lg p-2.5 text-sm whitespace-pre-wrap',
+          isUser ? 'bg-app-accent/10' : 'bg-app-bg-tertiary'
         )}
       >
         {content}

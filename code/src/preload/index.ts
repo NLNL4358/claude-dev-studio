@@ -31,6 +31,25 @@ const api = {
     }): Promise<{ ok: boolean; serverVersion?: string; latencyMs: number; error?: string }> =>
       ipcRenderer.invoke('connection:test', config),
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('connection:delete', id)
+  },
+  claude: {
+    start: (sessionId: string, cwd: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('claude:start', sessionId, cwd),
+    send: (sessionId: string, text: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('claude:send', sessionId, text),
+    stop: (sessionId: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('claude:stop', sessionId),
+    status: (sessionId: string): Promise<{ alive: boolean }> =>
+      ipcRenderer.invoke('claude:status', sessionId),
+    onStream: (callback: (sessionId: string, text: string) => void): void => {
+      ipcRenderer.on('claude:stream', (_e, sessionId, text) => callback(sessionId, text));
+    },
+    onError: (callback: (sessionId: string, error: string) => void): void => {
+      ipcRenderer.on('claude:error', (_e, sessionId, error) => callback(sessionId, error));
+    },
+    onExit: (callback: (sessionId: string, code: number | null) => void): void => {
+      ipcRenderer.on('claude:exit', (_e, sessionId, code) => callback(sessionId, code));
+    }
   }
 };
 

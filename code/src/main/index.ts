@@ -6,8 +6,9 @@ import { ProjectRepo } from '@main/db/repos/projectRepo';
 import { ConnectionRepo } from '@main/db/repos/connectionRepo';
 import { registerProjectHandlers } from '@main/ipc/projectHandlers';
 import { registerConnectionHandlers } from '@main/ipc/connectionHandlers';
+import { registerClaudeHandlers, closeAllSessions } from '@main/claude/bridge';
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -39,6 +40,8 @@ function createWindow(): void {
   } else {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
   }
+
+  return mainWindow;
 }
 
 function setupDatabase(): void {
@@ -68,14 +71,19 @@ app.whenReady().then(() => {
   // DB 초기화 + 도메인 IPC 등록
   setupDatabase();
 
-  createWindow();
+  const win = createWindow();
+  if (win) registerClaudeHandlers(win);
 
   app.on('activate', function () {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) {
+      const w = createWindow();
+      if (w) registerClaudeHandlers(w);
+    }
   });
 });
 
 app.on('window-all-closed', () => {
+  closeAllSessions();
   closeDatabase();
   if (process.platform !== 'darwin') {
     app.quit();
