@@ -1,0 +1,92 @@
+{
+  "app": {
+    "title": "claude-dev-studio"
+  },
+  "sidebar": {
+    "newProject": "New Project",
+    "settings": "Settings",
+    "logViewer": "Log Viewer"
+  },
+  "tabs": {
+    "info": "Info",
+    "dbViewer": "DB Viewer",
+    "webViewer": "Web Viewer",
+    "mcpDashboard": "MCP Dashboard"
+  },
+  "project": {
+    "name": "Project Name",
+    "description": "Description",
+    "codePath": "Code Path",
+    "frontend": "Frontend",
+    "backend": "Backend",
+    "defaultWebUrl": "Default Web URL",
+    "save": "Save",
+    "saved": "Saved.",
+    "delete": "Delete",
+    "deleteConfirm": "Delete project \"{{name}}\"?",
+    "noProject": "Select or create a project.",
+    "empty": "No projects.",
+    "analyzeCode": "Analyze Code with Claude"
+  },
+  "db": {
+    "connections": "DB Connections",
+    "addConnection": "Add Connection",
+    "tables": "Tables",
+    "explorer": "Explorer",
+    "history": "History",
+    "run": "Run",
+    "running": "Running...",
+    "noConnections": "No DB connections registered.",
+    "structure": "Structure",
+    "recentQueries": "Recent Queries",
+    "success": "Success",
+    "failure": "Failed",
+    "rows": "rows",
+    "loading": "Loading..."
+  },
+  "web": {
+    "noUrl": "Default web URL is not set.",
+    "setUrl": "Set a default web URL in the Info tab, or enter a URL in the address bar above.",
+    "openExternal": "Open in external browser"
+  },
+  "chat": {
+    "title": "Claude Code",
+    "startSession": "Start Session",
+    "stopSession": "Stop Session",
+    "placeholder": "Enter message... (Enter to send)",
+    "notRunning": "Start a session",
+    "selectProject": "Select a project.",
+    "startHint": "Press ▶ to start a Claude session.",
+    "noCodePath": "Set a code path in the Info tab first.",
+    "sessionStarted": "Claude session started",
+    "sessionEnded": "Session ended",
+    "error": "Error"
+  },
+  "diagnosis": {
+    "title": "Status Diagnosis",
+    "recheck": "Re-check",
+    "codePath": "Code Path",
+    "dbConnection": "DB Connection",
+    "claudeCli": "Claude Code CLI",
+    "webUrl": "Web URL",
+    "ok": "OK",
+    "notSet": "Not set"
+  },
+  "safety": {
+    "destructiveQuery": "Destructive query detected",
+    "dryRunResult": "Dry-run result",
+    "affectedRows": "Estimated affected rows",
+    "execute": "Execute",
+    "cancel": "Cancel",
+    "readonlyBlocked": "This connection is read-only."
+  },
+  "common": {
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "close": "Close",
+    "loading": "Loading...",
+    "error": "Error"
+  }
+}

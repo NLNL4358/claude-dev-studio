@@ -1,0 +1,92 @@
+{
+  "app": {
+    "title": "claude-dev-studio"
+  },
+  "sidebar": {
+    "newProject": "새 프로젝트",
+    "settings": "전역 설정",
+    "logViewer": "로그 뷰어"
+  },
+  "tabs": {
+    "info": "정보",
+    "dbViewer": "DB 뷰어",
+    "webViewer": "웹뷰어",
+    "mcpDashboard": "MCP 대시보드"
+  },
+  "project": {
+    "name": "프로젝트 이름",
+    "description": "설명",
+    "codePath": "코드 경로",
+    "frontend": "프론트엔드",
+    "backend": "백엔드",
+    "defaultWebUrl": "기본 웹 URL",
+    "save": "저장",
+    "saved": "저장되었습니다.",
+    "delete": "삭제",
+    "deleteConfirm": "프로젝트 \"{{name}}\"을(를) 삭제하시겠습니까?",
+    "noProject": "왼쪽에서 프로젝트를 선택하거나 새로 만드세요.",
+    "empty": "프로젝트가 없습니다.",
+    "analyzeCode": "Claude에게 코드 분석 요청"
+  },
+  "db": {
+    "connections": "DB 연결",
+    "addConnection": "DB 연결 추가",
+    "tables": "테이블",
+    "explorer": "탐색",
+    "history": "히스토리",
+    "run": "실행",
+    "running": "실행 중...",
+    "noConnections": "등록된 DB 연결이 없습니다.",
+    "structure": "구조",
+    "recentQueries": "최근 쿼리",
+    "success": "성공",
+    "failure": "실패",
+    "rows": "행",
+    "loading": "로드 중..."
+  },
+  "web": {
+    "noUrl": "기본 웹 URL이 설정되지 않았습니다.",
+    "setUrl": "\"정보\" 탭에서 기본 웹 URL을 설정하거나, 위 주소창에 URL을 직접 입력하세요.",
+    "openExternal": "외부 브라우저로 열기"
+  },
+  "chat": {
+    "title": "Claude Code",
+    "startSession": "세션 시작",
+    "stopSession": "세션 중지",
+    "placeholder": "메시지 입력... (Enter로 전송)",
+    "notRunning": "세션을 시작하세요",
+    "selectProject": "프로젝트를 선택하세요.",
+    "startHint": "▶ 버튼으로 Claude 세션을 시작하세요.",
+    "noCodePath": "\"정보\" 탭에서 코드 경로를 먼저 설정해야 합니다.",
+    "sessionStarted": "Claude 세션 시작",
+    "sessionEnded": "세션 종료",
+    "error": "오류"
+  },
+  "diagnosis": {
+    "title": "상태 진단",
+    "recheck": "재검사",
+    "codePath": "코드 경로",
+    "dbConnection": "DB 연결",
+    "claudeCli": "Claude Code CLI",
+    "webUrl": "웹 URL",
+    "ok": "정상",
+    "notSet": "미설정"
+  },
+  "safety": {
+    "destructiveQuery": "파괴적 쿼리 감지",
+    "dryRunResult": "드라이런 결과",
+    "affectedRows": "영향 예상 행 수",
+    "execute": "실행",
+    "cancel": "취소",
+    "readonlyBlocked": "이 연결은 읽기 전용 모드입니다."
+  },
+  "common": {
+    "confirm": "확인",
+    "cancel": "취소",
+    "save": "저장",
+    "delete": "삭제",
+    "close": "닫기",
+    "loading": "로딩 중...",
+    "error": "오류"
+  }
+}

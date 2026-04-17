@@ -35,10 +35,12 @@
     "@electron-toolkit/utils": "^3.0.0",
     "better-sqlite3": "^12.9.0",
     "clsx": "^2.1.1",
+    "i18next": "^26.0.5",
     "keytar": "^7.9.0",
     "lucide-react": "^1.8.0",
     "mysql2": "^3.22.1",
     "pg": "^8.20.0",
+    "react-i18next": "^17.0.3",
     "react-resizable-panels": "^2.1.9",
     "tailwind-merge": "^3.5.0",
     "zustand": "^5.0.12"
