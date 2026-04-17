@@ -16,3 +16,4 @@
 - [0003-sqlite-as-local-storage.md](./0003-sqlite-as-local-storage.md)
 - [0004-claude-cli-integration.md](./0004-claude-cli-integration.md)
 - [0005-claude-auth-strategy.md](./0005-claude-auth-strategy.md)
+- [0006-code-diff-viewer.md](./0006-code-diff-viewer.md)
