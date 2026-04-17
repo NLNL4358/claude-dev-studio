@@ -1,0 +1,51 @@
+appId: com.claude-dev-studio
+productName: claude-dev-studio
+copyright: Copyright © 2026
+
+directories:
+  buildResources: resources
+  output: release
+
+files:
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!electron.vite.config.*'
+  - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc,vitest.config.*}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!{dev-app-update.yml,.env}'
+
+asarUnpack:
+  - resources/**
+  - node_modules/better-sqlite3/**
+  - node_modules/keytar/**
+
+extraResources:
+  - from: src/main/db/migrations
+    to: migrations
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  executableName: claude-dev-studio
+
+nsis:
+  artifactName: ${name}-${version}-setup.${ext}
+  shortcutName: claude-dev-studio
+  uninstallDisplayName: claude-dev-studio
+  createDesktopShortcut: always
+
+mac:
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  entitlementsInherit: build/entitlements.mac.plist
+
+linux:
+  target:
+    - target: AppImage
+      arch:
+        - x64
