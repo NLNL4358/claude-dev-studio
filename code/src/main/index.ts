@@ -9,6 +9,7 @@ import { registerConnectionHandlers } from '@main/ipc/connectionHandlers';
 import { registerClaudeHandlers, closeAllSessions } from '@main/claude/bridge';
 import { QueryHistoryRepo } from '@main/db/repos/queryHistoryRepo';
 import { registerDbViewerHandlers, closeAllDrivers } from '@main/ipc/dbViewerHandlers';
+import { registerSafetyHandlers } from '@main/ipc/safetyHandlers';
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -60,6 +61,7 @@ function setupDatabase(): void {
   registerProjectHandlers(projectRepo);
   registerConnectionHandlers(connRepo, projectRepo);
   registerDbViewerHandlers(connRepo, historyRepo);
+  registerSafetyHandlers(connRepo);
 }
 
 app.whenReady().then(() => {

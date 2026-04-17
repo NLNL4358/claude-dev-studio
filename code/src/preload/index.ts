@@ -65,6 +65,18 @@ const api = {
       ipcRenderer.invoke('db:history', connId, limit),
     disconnect: (connId: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke('db:disconnect', connId)
+  },
+  safety: {
+    classify: (connId: string, sql: string): Promise<{
+      level: 'critical' | 'high' | 'medium' | 'low' | 'safe';
+      reason: string;
+      canDryRun: boolean;
+      dryRunSql?: string;
+    }> => ipcRenderer.invoke('safety:classify', connId, sql),
+    checkReadonly: (connId: string, sql: string): Promise<{
+      blocked: boolean;
+      reason?: string;
+    }> => ipcRenderer.invoke('safety:check-readonly', connId, sql)
   }
 };
 
