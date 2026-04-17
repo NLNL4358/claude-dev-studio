@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { initDatabase, closeDatabase } from '@main/db';
 import { ProjectRepo } from '@main/db/repos/projectRepo';
+import { ConnectionRepo } from '@main/db/repos/connectionRepo';
 import { registerProjectHandlers } from '@main/ipc/projectHandlers';
+import { registerConnectionHandlers } from '@main/ipc/connectionHandlers';
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -48,7 +50,9 @@ function setupDatabase(): void {
   const db = initDatabase(dbPath, migrationsDir);
 
   const projectRepo = new ProjectRepo(db);
+  const connRepo = new ConnectionRepo(db);
   registerProjectHandlers(projectRepo);
+  registerConnectionHandlers(connRepo, projectRepo);
 }
 
 app.whenReady().then(() => {
