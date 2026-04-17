@@ -7,6 +7,8 @@ import { ConnectionRepo } from '@main/db/repos/connectionRepo';
 import { registerProjectHandlers } from '@main/ipc/projectHandlers';
 import { registerConnectionHandlers } from '@main/ipc/connectionHandlers';
 import { registerClaudeHandlers, closeAllSessions } from '@main/claude/bridge';
+import { QueryHistoryRepo } from '@main/db/repos/queryHistoryRepo';
+import { registerDbViewerHandlers, closeAllDrivers } from '@main/ipc/dbViewerHandlers';
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -54,8 +56,10 @@ function setupDatabase(): void {
 
   const projectRepo = new ProjectRepo(db);
   const connRepo = new ConnectionRepo(db);
+  const historyRepo = new QueryHistoryRepo(db);
   registerProjectHandlers(projectRepo);
   registerConnectionHandlers(connRepo, projectRepo);
+  registerDbViewerHandlers(connRepo, historyRepo);
 }
 
 app.whenReady().then(() => {
@@ -84,6 +88,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   closeAllSessions();
+  closeAllDrivers();
   closeDatabase();
   if (process.platform !== 'darwin') {
     app.quit();

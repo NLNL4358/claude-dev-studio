@@ -50,6 +50,21 @@ const api = {
     onExit: (callback: (sessionId: string, code: number | null) => void): void => {
       ipcRenderer.on('claude:exit', (_e, sessionId, code) => callback(sessionId, code));
     }
+  },
+  db: {
+    tables: (connId: string): Promise<{ name: string; schema?: string }[]> =>
+      ipcRenderer.invoke('db:tables', connId),
+    columns: (connId: string, tableName: string): Promise<{
+      name: string; type: string; nullable: boolean; defaultValue: string | null; isPrimaryKey: boolean;
+    }[]> => ipcRenderer.invoke('db:columns', connId, tableName),
+    query: (connId: string, sql: string, sessionId?: string): Promise<{
+      ok: boolean; rows: Record<string, unknown>[]; fields: string[];
+      affectedRows?: number; executionTimeMs: number; error?: string;
+    }> => ipcRenderer.invoke('db:query', connId, sql, sessionId),
+    history: (connId: string, limit?: number): Promise<import('@shared/types').QueryHistoryEntry[]> =>
+      ipcRenderer.invoke('db:history', connId, limit),
+    disconnect: (connId: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('db:disconnect', connId)
   }
 };
 

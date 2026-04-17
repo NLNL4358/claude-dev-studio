@@ -3,6 +3,7 @@ import { Info, Database, Globe, Server, Plus, type LucideIcon } from 'lucide-rea
 import { cn } from '@renderer/lib/utils';
 import ProjectInfoView from '@renderer/workspaces/ProjectInfoView';
 import WebViewerView from '@renderer/workspaces/WebViewerView';
+import DbViewerView from '@renderer/workspaces/DbViewerView';
 
 /**
  * 중앙 작업 영역 패널 (03-UI_설계.md §3)
@@ -67,7 +68,7 @@ export default function WorkspacePanel(): JSX.Element {
       {/* 탭 콘텐츠 */}
       <div className="flex-1 overflow-auto p-6">
         {active === 'info' && <ProjectInfoView />}
-        {active === 'db' && <Placeholder title="DB 뷰어" hint="Phase 10에서 구현됩니다." />}
+        {active === 'db' && <DbViewerView />}
         {active === 'web' && <WebViewerView />}
         {active === 'mcp' && <Placeholder title="MCP 대시보드" hint="Phase 7/12에서 구현됩니다." />}
       </div>
