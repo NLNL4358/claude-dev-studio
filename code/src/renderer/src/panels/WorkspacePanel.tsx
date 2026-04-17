@@ -4,6 +4,7 @@ import { cn } from '@renderer/lib/utils';
 import ProjectInfoView from '@renderer/workspaces/ProjectInfoView';
 import WebViewerView from '@renderer/workspaces/WebViewerView';
 import DbViewerView from '@renderer/workspaces/DbViewerView';
+import McpDashboardView from '@renderer/workspaces/McpDashboardView';
 
 /**
  * 중앙 작업 영역 패널 (03-UI_설계.md §3)
@@ -70,20 +71,9 @@ export default function WorkspacePanel(): JSX.Element {
         {active === 'info' && <ProjectInfoView />}
         {active === 'db' && <DbViewerView />}
         {active === 'web' && <WebViewerView />}
-        {active === 'mcp' && <Placeholder title="MCP 대시보드" hint="Phase 7/12에서 구현됩니다." />}
+        {active === 'mcp' && <McpDashboardView />}
       </div>
     </section>
   );
 }
 
-function Placeholder({ title, hint }: { title: string; hint: string }): JSX.Element {
-  return (
-    <div className="max-w-2xl">
-      <h2 className="text-xl font-semibold text-app-text-primary mb-2">{title}</h2>
-      <p className="text-app-text-muted text-sm">{hint}</p>
-      <div className="mt-6 border border-dashed border-white/10 rounded-lg p-8 text-center text-app-text-muted text-sm">
-        (이 영역은 현재 플레이스홀더입니다)
-      </div>
-    </div>
-  );
-}
