@@ -96,17 +96,21 @@ export default function ProjectListPanel(): JSX.Element {
       <div className="border-t border-white/5 p-2 space-y-1">
         <button
           type="button"
-          className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm text-app-text-primary/70 hover:bg-white/5"
+          disabled
+          title="Phase 17에서 구현 예정"
+          className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm text-app-text-muted opacity-50 cursor-not-allowed"
         >
           <Settings size={14} />
-          전역 설정
+          전역 설정 <span className="text-[10px] ml-auto">(준비 중)</span>
         </button>
         <button
           type="button"
-          className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm text-app-text-primary/70 hover:bg-white/5"
+          disabled
+          title="v0.3+ 기획"
+          className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm text-app-text-muted opacity-50 cursor-not-allowed"
         >
           <FileText size={14} />
-          로그 뷰어
+          로그 뷰어 <span className="text-[10px] ml-auto">(준비 중)</span>
         </button>
       </div>
     </aside>

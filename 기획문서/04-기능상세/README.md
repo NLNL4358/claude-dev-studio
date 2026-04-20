@@ -8,6 +8,7 @@
 - [Claude_채팅.md](./Claude_채팅.md) — CLI 프로세스 관리, 세션, MCP 연동
 - [Claude_연결.md](./Claude_연결.md) — Claude 인증·설치 검증·진단·자동 복구
 - [코드_변경_뷰어.md](./코드_변경_뷰어.md) — git diff + Monaco DiffEditor로 Claude 작업 검증·롤백 (read-only)
+- [Claude_능동제어.md](./Claude_능동제어.md) — 본 앱 자체 MCP 서버 + Claude의 코드/DB/웹 직접 조작 (FR-12)
 - [안전장치.md](./안전장치.md) — 파괴적 쿼리 감지, 드라이런, 트랜잭션 래핑
 
 ## 상세가 불필요한 기능 (01-요구사항 + 03-UI 설계로 충분)

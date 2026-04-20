@@ -1,25 +1,83 @@
 import { ipcMain, type BrowserWindow } from 'electron';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { ClaudeSession } from './session';
+import { buildAddDirs, buildSystemPrompt, pickPrimaryCwd } from './contextBuilder';
+import { writeTempPromptFile, cleanupTempFile } from '@main/utils/tempFile';
+import type { ProjectRepo } from '@main/db/repos/projectRepo';
+import type { ConnectionRepo } from '@main/db/repos/connectionRepo';
 
 /**
  * Main ↔ Renderer 간 Claude 채팅 브릿지.
  * IPC를 통해 Renderer의 채팅 UI와 CLI 세션을 연결.
+ *
+ * Phase 16+: claude:start가 projectId를 받아 ProjectRepo+ConnectionRepo로
+ * 시스템 프롬프트와 추가 폴더 권한을 자동 구성.
  */
 
 const sessions = new Map<string, ClaudeSession>();
+const sessionPromptFiles = new Map<string, string>();
 
-export function registerClaudeHandlers(mainWindow: BrowserWindow): void {
-  // 세션 시작
+export function registerClaudeHandlers(
+  mainWindow: BrowserWindow,
+  projectRepo: ProjectRepo,
+  connRepo: ConnectionRepo
+): void {
+  // 세션 시작 — projectId 기반 (async — 임시 파일 write 필요)
   ipcMain.handle(
     'claude:start',
-    (_e, sessionId: string, cwd: string) => {
+    async (
+      _e,
+      sessionId: string,
+      projectId: string
+    ): Promise<{ ok: boolean; error?: string; message?: string }> => {
       if (sessions.has(sessionId)) {
         return { ok: true, message: 'Session already running' };
       }
 
-      const session = new ClaudeSession(cwd);
+      const project = projectRepo.findById(projectId);
+      if (!project) {
+        return { ok: false, error: '프로젝트를 찾을 수 없습니다.' };
+      }
 
-      // 모든 send 전에 webContents 살아있는지 가드 (앱 종료 시 emit 발생 케이스)
+      const cwd = pickPrimaryCwd(project);
+      if (!cwd) {
+        return { ok: false, error: '코드 경로(프론트엔드/백엔드)를 먼저 설정하세요.' };
+      }
+      console.log('[claude:start] project:', project.name);
+      console.log('[claude:start] codePathBackend:', project.codePathBackend);
+      console.log('[claude:start] codePathFrontend:', project.codePathFrontend);
+      console.log('[claude:start] resolved cwd:', cwd);
+
+      const connections = connRepo.listByProject(projectId);
+      const addDirs = buildAddDirs(project, cwd);
+      const promptText = buildSystemPrompt(project, connections);
+      // 시스템 프롬프트를 임시 파일에 저장하고 옵션으로 전달
+      const promptFile = await writeTempPromptFile(promptText, `sys-${sessionId}`);
+      sessionPromptFiles.set(sessionId, promptFile);
+
+      // .mcp.json 경로 수집 (cwd + addDirs 각각에 있을 수 있음)
+      const mcpConfigPaths: string[] = [];
+      const candidateDirs = [cwd, ...addDirs];
+      for (const dir of candidateDirs) {
+        const p = join(dir, '.mcp.json');
+        const ok = existsSync(p);
+        console.log('[claude:start] mcp-config check:', p, '→', ok);
+        if (ok) mcpConfigPaths.push(p);
+      }
+      console.log('[claude:start] addDirs:', addDirs);
+      console.log('[claude:start] mcpConfigPaths final:', mcpConfigPaths);
+
+      const session = new ClaudeSession(cwd, {
+        addDirs,
+        appendSystemPromptFile: promptFile,
+        mcpConfigPaths,
+        // -p 모드에서 MCP 도구 권한 자동 승인 (interactive 승인 못 받음)
+        permissionMode: 'acceptEdits',
+        // 매 메시지마다 새 세션 (-c 안 씀) — 시스템 프롬프트 일관 적용 보장
+        continuePrevious: false
+      });
+
       const safeSend = (channel: string, ...args: unknown[]): void => {
         if (mainWindow.isDestroyed()) return;
         const wc = mainWindow.webContents;
@@ -57,11 +115,16 @@ export function registerClaudeHandlers(mainWindow: BrowserWindow): void {
   });
 
   // 세션 종료
-  ipcMain.handle('claude:stop', (_e, sessionId: string) => {
+  ipcMain.handle('claude:stop', async (_e, sessionId: string) => {
     const session = sessions.get(sessionId);
     if (session) {
       session.stop();
       sessions.delete(sessionId);
+    }
+    const promptFile = sessionPromptFiles.get(sessionId);
+    if (promptFile) {
+      await cleanupTempFile(promptFile);
+      sessionPromptFiles.delete(sessionId);
     }
     return { ok: true };
   });
@@ -81,4 +144,8 @@ export function closeAllSessions(): void {
     session.stop();
   }
   sessions.clear();
+  for (const [, p] of sessionPromptFiles) {
+    void cleanupTempFile(p);
+  }
+  sessionPromptFiles.clear();
 }

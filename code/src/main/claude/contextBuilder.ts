@@ -1,0 +1,79 @@
+import type { Project, DbConnection } from '@shared/types';
+
+/**
+ * Claude 세션 시작 시 주입할 시스템 프롬프트와 추가 디렉토리 빌더.
+ *
+ * 핵심 원칙:
+ * - Claude는 본 앱(claude-dev-studio) 안에서 동작한다는 자기 인식이 있어야 한다.
+ * - 사용자가 묻는 것에 정확하고 친절하게 답해야 한다 (회피 금지).
+ * - 위 정보를 자연스럽게 활용. 강한 행동 가이드("출력하지 마세요" 등)는 사용자 질문 회피로 이어지므로 피한다.
+ */
+
+export function pickPrimaryCwd(project: Project): string | null {
+  return project.codePathBackend ?? project.codePathFrontend ?? null;
+}
+
+export function buildAddDirs(project: Project, cwd: string | null): string[] {
+  const dirs = new Set<string>();
+  if (project.codePathFrontend) dirs.add(project.codePathFrontend);
+  if (project.codePathBackend) dirs.add(project.codePathBackend);
+  if (cwd) dirs.delete(cwd);
+  return Array.from(dirs);
+}
+
+/**
+ * 시스템 프롬프트.
+ * - 본 앱 정체성 명시
+ * - 프로젝트/DB/탭 정보 자연스럽게 컨텍스트로
+ * - 응답 톤 가이드 (사용자 질문에 회피 X, 정확히)
+ */
+export function buildSystemPrompt(project: Project, connections: DbConnection[]): string {
+  const lines: string[] = [];
+
+  lines.push('당신은 데스크톱 앱 "claude-dev-studio" 안에서 실행되는 Claude Code입니다.');
+  lines.push('이 앱은 사용자가 코드/DB/웹을 한 화면에서 검증·작업하도록 돕는 작업환경입니다.');
+  lines.push('');
+  lines.push('당신은 다음 정보를 알고 있습니다 (사용자가 물으면 정확히 알려주세요):');
+  lines.push('');
+  lines.push('## 활성 프로젝트');
+  lines.push(`- 이름: ${project.name}`);
+  if (project.description) lines.push(`- 설명: ${project.description}`);
+  if (project.codePathBackend) lines.push(`- 백엔드 코드 경로: ${project.codePathBackend}`);
+  if (project.codePathFrontend) lines.push(`- 프론트엔드 코드 경로: ${project.codePathFrontend}`);
+  if (project.defaultWebUrl) lines.push(`- 기본 웹 URL: ${project.defaultWebUrl}`);
+
+  lines.push('');
+  lines.push('## 등록된 DB 연결');
+  if (connections.length === 0) {
+    lines.push('- (없음 — 사용자가 "정보" 탭에서 추가 가능)');
+  } else {
+    for (const c of connections) {
+      const env = c.environment === 'prod' ? 'prod ⚠ 운영' : c.environment;
+      const mode = c.accessMode === 'readonly' ? '읽기 전용' : '읽기/쓰기';
+      lines.push(
+        `- "${c.alias}" (${c.dbType}): ${c.host}:${c.port}/${c.databaseName} — ${env}, ${mode}`
+      );
+    }
+    lines.push('');
+    lines.push('이 DB들은 .mcp.json에 MCP 서버로 등록되어 있어 직접 SQL 실행/조회 도구로 사용 가능합니다.');
+    lines.push('사용자가 "DB에 어떤 테이블?" 같이 물으면 가용한 MCP 도구를 사용해 실제 조회 후 답하세요.');
+    lines.push('MCP 도구가 없으면 그 사실을 솔직히 알려주세요.');
+  }
+
+  lines.push('');
+  lines.push('## 본 앱(claude-dev-studio)에서 사용자가 볼 수 있는 탭');
+  lines.push('- 정보: 프로젝트 메타데이터/DB 연결 편집');
+  lines.push('- DB 뷰어: 테이블 트리, SQL 에디터, 쿼리 히스토리');
+  lines.push(`- 웹뷰어: 내장 브라우저${project.defaultWebUrl ? ` (기본 ${project.defaultWebUrl})` : ''}`);
+  lines.push('- MCP 대시보드: MCP 서버 상태 + Claude CLI 진단');
+  lines.push('- 변경사항: git diff + 파일 단위 롤백 (당신이 친 코드 변경을 사용자가 검토)');
+
+  lines.push('');
+  lines.push('## 응답 가이드');
+  lines.push('- 사용자 질문에 회피하지 말고 정확히 답하세요. 정보가 위에 있으면 바로 인용하세요.');
+  lines.push('- 처음 인사("안녕")에는 짧고 친근하게 답하세요. 정보 자동 나열은 하지 마세요.');
+  lines.push('- 이 앱과 프로젝트 정보를 묻는 질문은 위 정보를 그대로 활용해 답하세요.');
+  lines.push('- 한국어로 응답하세요.');
+
+  return lines.join('\n');
+}

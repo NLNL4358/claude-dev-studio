@@ -99,6 +99,8 @@
   }
   .message-bubble-assistant {
     @apply rounded-lg p-2.5 text-sm whitespace-pre-wrap bg-app-bg-tertiary text-app-text-primary;
+    max-width: calc(100% - 2rem);
+    word-break: break-all;
   }
   .message-bubble-system {
     @apply rounded-lg p-2.5 whitespace-pre-wrap bg-transparent text-app-text-muted text-xs italic;

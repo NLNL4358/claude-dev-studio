@@ -17,3 +17,5 @@
 - [0004-claude-cli-integration.md](./0004-claude-cli-integration.md)
 - [0005-claude-auth-strategy.md](./0005-claude-auth-strategy.md)
 - [0006-code-diff-viewer.md](./0006-code-diff-viewer.md)
+- [0007-self-mcp-server.md](./0007-self-mcp-server.md)
+- [0008-gui-control-via-ipc.md](./0008-gui-control-via-ipc.md)

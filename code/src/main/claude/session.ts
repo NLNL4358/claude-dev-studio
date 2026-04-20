@@ -22,6 +22,24 @@ export interface ClaudeSessionEvents {
   exit: (code: number | null) => void;
 }
 
+export interface ClaudeSessionOptions {
+  /** spawn에 주입할 추가 환경변수 (예: ANTHROPIC_API_KEY) */
+  env?: Record<string, string>;
+  /** --add-dir 로 추가 권한 부여할 폴더들 (cwd 외 추가) */
+  addDirs?: string[];
+  /**
+   * 시스템 프롬프트 파일 경로 (`--append-system-prompt-file=<path>`).
+   * 사용자 메시지와 분리해서 옵션으로 전달해야 Claude가 시스템 컨텍스트로 인식.
+   */
+  appendSystemPromptFile?: string;
+  /** true면 첫 메시지부터 -c (--continue) 사용 → 같은 cwd의 이전 대화 이어가기 */
+  continuePrevious?: boolean;
+  /** --mcp-config 로 명시할 .mcp.json 경로들 */
+  mcpConfigPaths?: string[];
+  /** --permission-mode 로 권한 모드 지정 (기본 'default') */
+  permissionMode?: 'default' | 'acceptEdits' | 'auto' | 'bypassPermissions' | 'dontAsk' | 'plan';
+}
+
 export class ClaudeSession extends EventEmitter {
   private currentProc: ChildProcess | null = null;
   /** "세션이 살아있다"는 논리적 플래그. 단발 spawn 모드에서는 사용자가 stop()을 부르기 전까지 true */
@@ -31,7 +49,7 @@ export class ClaudeSession extends EventEmitter {
 
   constructor(
     private readonly cwd: string,
-    private readonly env?: Record<string, string>
+    private readonly options: ClaudeSessionOptions = {}
   ) {
     super();
   }
@@ -66,17 +84,49 @@ export class ClaudeSession extends EventEmitter {
     }
 
     const args = ['-p'];
-    if (!this.firstMessage) args.push('-c');
-    args.push(text);
+    // -c (--continue): 첫 메시지에도 옵션 켜져 있으면 사용 (앱 재시작 시 이어가기)
+    if (this.options.continuePrevious || !this.firstMessage) {
+      args.push('-c');
+    }
+    // --add-dir: 추가 폴더 권한 (--option=value로 합쳐 shell quoting 안전화)
+    for (const dir of this.options.addDirs ?? []) {
+      args.push(`--add-dir=${dir}`);
+    }
+    // --mcp-config: -p 모드에서 .mcp.json 자동 신뢰가 안 되므로 명시 (파일 경로만)
+    for (const cfg of this.options.mcpConfigPaths ?? []) {
+      args.push(`--mcp-config=${cfg}`);
+    }
+    // --permission-mode: MCP 도구 권한 자동 승인용 (기본 default)
+    if (this.options.permissionMode) {
+      args.push(`--permission-mode=${this.options.permissionMode}`);
+    }
+    // --append-system-prompt-file: 시스템 프롬프트는 별도 파일로 분리.
+    // 사용자 메시지에 섞이지 않게 옵션으로 전달해야 Claude가 시스템 컨텍스트로 인식.
+    if (this.options.appendSystemPromptFile) {
+      args.push(`--append-system-prompt-file=${this.options.appendSystemPromptFile}`);
+    }
+    // 사용자 메시지는 stdin으로 (cmd.exe quoting 회피)
     this.firstMessage = false;
+
+    // 디버그: spawn args 콘솔 출력 (개발 중)
+    console.log('[ClaudeSession.spawn] args=', JSON.stringify(args.map((a) =>
+      a.length > 100 ? a.slice(0, 100) + `...(+${a.length - 100})` : a
+    )));
 
     const proc = spawn('claude', args, {
       cwd: this.cwd,
-      env: { ...process.env, ...this.env },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...(this.options.env ?? {}) },
+      // stdin pipe — prompt를 stdin으로 보냄 (args 길이/quoting 회피)
+      stdio: ['pipe', 'pipe', 'pipe'],
       shell: true,
       windowsHide: true
     });
+
+    // 사용자 메시지를 stdin으로 전달 (시스템 프롬프트는 별도 파일 옵션)
+    if (proc.stdin) {
+      proc.stdin.write(text);
+      proc.stdin.end();
+    }
     this.currentProc = proc;
 
     proc.stdout?.on('data', (chunk: Buffer) => {

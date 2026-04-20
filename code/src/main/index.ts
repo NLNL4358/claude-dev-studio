@@ -50,7 +50,7 @@ function createWindow(): BrowserWindow {
   return mainWindow;
 }
 
-function setupDatabase(): void {
+function setupDatabase(): { projectRepo: ProjectRepo; connRepo: ConnectionRepo } {
   const dbPath = join(app.getPath('userData'), 'data.db');
   // 개발 시 migrations는 프로젝트 루트 기준. 빌드 후에는 extraResources 처리 별도 필요.
   const migrationsDir = is.dev
@@ -66,6 +66,7 @@ function setupDatabase(): void {
   registerDbViewerHandlers(connRepo, historyRepo);
   registerSafetyHandlers(connRepo);
   registerGitHandlers(projectRepo);
+  return { projectRepo, connRepo };
 }
 
 app.whenReady().then(async () => {
@@ -82,11 +83,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('app:get-version', () => app.getVersion());
 
   // DB 초기화 + 도메인 IPC 등록
-  setupDatabase();
+  const { projectRepo, connRepo } = setupDatabase();
 
   const win = createWindow();
   if (win) {
-    registerClaudeHandlers(win);
+    registerClaudeHandlers(win, projectRepo, connRepo);
     registerClaudeAuthHandlers(win);
   }
 
@@ -94,7 +95,7 @@ app.whenReady().then(async () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       const w = createWindow();
       if (w) {
-        registerClaudeHandlers(w);
+        registerClaudeHandlers(w, projectRepo, connRepo);
         registerClaudeAuthHandlers(w);
       }
     }

@@ -38,8 +38,8 @@ const api = {
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('connection:delete', id)
   },
   claude: {
-    start: (sessionId: string, cwd: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke('claude:start', sessionId, cwd),
+    start: (sessionId: string, projectId: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('claude:start', sessionId, projectId),
     send: (sessionId: string, text: string): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke('claude:send', sessionId, text),
     stop: (sessionId: string): Promise<{ ok: boolean }> =>

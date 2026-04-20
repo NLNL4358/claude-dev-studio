@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Send, Bot, User, Play, Square } from 'lucide-react';
+import { Send, Bot, User, Play, Square, Loader2 } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
 
@@ -27,6 +27,7 @@ export default function ChatPanel(): JSX.Element {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [alive, setAlive] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const bufferRef = useRef('');
   const sessionIdRef = useRef<string | null>(null);
   const streamingIdRef = useRef<string | null>(null);
@@ -39,6 +40,8 @@ export default function ChatPanel(): JSX.Element {
   useEffect(() => {
     window.api.claude.onStream((sid, text) => {
       if (sid !== sessionIdRef.current) return;
+      // 첫 chunk 도착 = 응답 시작 → waiting 해제
+      setWaiting(false);
       bufferRef.current += text;
       const streamId = streamingIdRef.current ?? `streaming-${uniqueId()}`;
       streamingIdRef.current = streamId;
@@ -58,6 +61,7 @@ export default function ChatPanel(): JSX.Element {
     window.api.claude.onExit((sid, code) => {
       if (sid !== sessionIdRef.current) return;
       setAlive(false);
+      setWaiting(false);
       setMessages((prev) => [
         ...prev,
         {
@@ -71,6 +75,7 @@ export default function ChatPanel(): JSX.Element {
 
     window.api.claude.onError((sid, error) => {
       if (sid !== sessionIdRef.current) return;
+      setWaiting(false);
       setMessages((prev) => [
         ...prev,
         {
@@ -101,20 +106,30 @@ export default function ChatPanel(): JSX.Element {
   }, [messages]);
 
   const handleStart = useCallback(async () => {
-    if (!sessionId || !cwd) return;
-    const res = await window.api.claude.start(sessionId, cwd);
+    if (!sessionId || !active) return;
+    const res = await window.api.claude.start(sessionId, active.id);
     if (res.ok) {
       setAlive(true);
       setMessages([
         {
           id: `sys-${uniqueId()}`,
           role: 'system',
-          content: `Claude 세션 시작 (cwd: ${cwd})`,
+          content: `Claude 세션 시작 — 프로젝트 "${active.name}" 컨텍스트가 자동 주입됩니다.`,
+          timestamp: Date.now()
+        }
+      ]);
+    } else {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${uniqueId()}`,
+          role: 'system',
+          content: `세션 시작 실패: ${res.error ?? '알 수 없는 오류'}`,
           timestamp: Date.now()
         }
       ]);
     }
-  }, [sessionId, cwd]);
+  }, [sessionId, active]);
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return;
@@ -123,12 +138,13 @@ export default function ChatPanel(): JSX.Element {
   }, [sessionId]);
 
   const handleSend = useCallback(async () => {
-    if (!input.trim() || !sessionId || !alive) return;
+    if (!input.trim() || !sessionId || !alive || waiting) return;
     const text = input.trim();
     setInput('');
     bufferRef.current = '';
     // 새 응답이 시작되면 새 streaming id 부여 (이전 응답의 id와 분리)
     streamingIdRef.current = null;
+    setWaiting(true);
 
     setMessages((prev) => [
       ...prev,
@@ -136,7 +152,7 @@ export default function ChatPanel(): JSX.Element {
     ]);
 
     await window.api.claude.send(sessionId, text);
-  }, [input, sessionId, alive]);
+  }, [input, sessionId, alive, waiting]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -204,27 +220,41 @@ export default function ChatPanel(): JSX.Element {
         ))}
       </div>
 
-      {/* 입력 */}
-      <div className="border-t border-white/5 p-3">
-        <div className="flex items-end gap-2">
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={alive ? '메시지 입력... (Enter로 전송)' : '세션을 시작하세요'}
-            rows={3}
-            disabled={!alive}
-            className="input-chat"
-          />
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={!alive || !input.trim()}
-            className="p-2 bg-app-accent text-white rounded-md hover:bg-app-accent/90 disabled:opacity-60 transition-colors"
-            aria-label="전송"
-          >
-            <Send size={16} />
-          </button>
+      {/* 입력 영역 (상단 로딩 인디케이터 + 텍스트영역) */}
+      <div className="border-t border-white/5">
+        {waiting && (
+          <div className="px-3 py-1.5 border-b border-white/5 text-[10px] text-app-text-muted flex items-center gap-1.5 bg-app-accent/5">
+            <Loader2 size={10} className="animate-spin text-app-accent" />
+            Claude 응답 중...
+          </div>
+        )}
+        <div className="p-3">
+          <div className="flex items-end gap-2">
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                !alive
+                  ? '세션을 시작하세요'
+                  : waiting
+                  ? '응답을 기다리는 중...'
+                  : '메시지 입력... (Enter로 전송)'
+              }
+              rows={3}
+              disabled={!alive || waiting}
+              className="input-chat"
+            />
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={!alive || !input.trim() || waiting}
+              className="p-2 bg-app-accent text-white rounded-md hover:bg-app-accent/90 disabled:opacity-60 transition-colors"
+              aria-label="전송"
+            >
+              {waiting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+            </button>
+          </div>
         </div>
       </div>
     </aside>
