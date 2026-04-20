@@ -100,7 +100,24 @@ const api = {
       projectId: string,
       filePath: string
     ): Promise<{ content: string; binary: boolean }> =>
-      ipcRenderer.invoke('git:readFile', projectId, filePath)
+      ipcRenderer.invoke('git:readFile', projectId, filePath),
+    checkoutFile: (
+      projectId: string,
+      filePath: string,
+      isUntracked: boolean
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('git:checkoutFile', projectId, filePath, isUntracked),
+    checkoutAll: (
+      projectId: string,
+      includeUntracked: boolean
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('git:checkoutAll', projectId, includeUntracked),
+    openInEditor: (
+      projectId: string,
+      filePath: string,
+      editorCmd: string
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('git:openInEditor', projectId, filePath, editorCmd)
   }
 };
 

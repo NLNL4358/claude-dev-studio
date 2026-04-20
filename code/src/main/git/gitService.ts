@@ -292,6 +292,74 @@ export async function listAllFiles(cwd: string): Promise<string[]> {
 }
 
 /**
+ * 단일 파일 되돌리기 (FR-11.5).
+ * - tracked 파일: `git checkout HEAD -- <file>` → HEAD 상태로 복원
+ * - untracked 파일: `git clean -f -- <file>` → 파일 삭제
+ * 호출자는 사전에 사용자 확인을 받아야 한다 (확인 다이얼로그).
+ */
+export async function checkoutFile(cwd: string, filePath: string): Promise<void> {
+  const ctx = await repoContext(cwd);
+  const repoRelPath = joinSub(filePath, ctx.sub);
+  await runGit(['checkout', 'HEAD', '--', repoRelPath], { cwd: ctx.root });
+}
+
+/**
+ * 미추적 파일 삭제 (`git clean`).
+ */
+export async function cleanFile(cwd: string, filePath: string): Promise<void> {
+  const ctx = await repoContext(cwd);
+  const repoRelPath = joinSub(filePath, ctx.sub);
+  await runGit(['clean', '-f', '--', repoRelPath], { cwd: ctx.root });
+}
+
+/**
+ * 사용자 폴더(cwd) 내부의 모든 변경 되돌리기 (FR-11.6).
+ * - tracked 파일은 HEAD 상태로 복원
+ * - 미추적 파일은 별도. 본 함수에서는 제거하지 않는다 (cleanAll 별도)
+ *
+ * 매우 위험. 호출자는 폴더명 재입력 등 강한 확인을 받아야 한다.
+ */
+export async function checkoutAll(cwd: string): Promise<void> {
+  const ctx = await repoContext(cwd);
+  const target = ctx.sub || '.';
+  await runGit(['checkout', 'HEAD', '--', target], { cwd: ctx.root });
+}
+
+/**
+ * 사용자 폴더(cwd) 내부의 미추적 파일 모두 삭제 (`git clean -f`).
+ * checkoutAll과 함께 쓰면 완전 초기화. 매우 위험.
+ */
+export async function cleanAll(cwd: string): Promise<void> {
+  const ctx = await repoContext(cwd);
+  const target = ctx.sub || '.';
+  await runGit(['clean', '-f', '--', target], { cwd: ctx.root });
+}
+
+/**
+ * 외부 에디터로 파일 열기 (FR-11.9).
+ * editorCmd는 시스템 PATH에 있어야 한다 ('code', 'cursor', 'subl' 등).
+ * 절대 경로로 변환하여 spawn (detached, 즉시 분리).
+ */
+export async function openInEditor(
+  cwd: string,
+  filePath: string,
+  editorCmd: string
+): Promise<void> {
+  const { spawn } = await import('node:child_process');
+  const ctx = await repoContext(cwd);
+  const fullPath = path.join(ctx.root, joinSub(filePath, ctx.sub));
+
+  const child = spawn(editorCmd, [fullPath], {
+    cwd: ctx.root,
+    detached: true,
+    stdio: 'ignore',
+    shell: true,
+    windowsHide: true
+  });
+  child.unref();
+}
+
+/**
  * working tree의 단일 파일 read-only로 읽기.
  * 옵션 B 통합 viewer에서 변경 없는 파일을 보여주기 위함.
  *

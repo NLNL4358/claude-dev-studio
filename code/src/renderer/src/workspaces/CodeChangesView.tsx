@@ -9,13 +9,20 @@ import {
   ChevronRight,
   ChevronDown,
   Eye,
-  GitCompare
+  GitCompare,
+  RotateCcw,
+  ExternalLink,
+  Copy
 } from 'lucide-react';
 import { Editor } from '@monaco-editor/react';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
 import DiffEditor, { guessLanguage } from '@renderer/components/DiffEditor';
+import RollbackConfirmModal from '@renderer/components/RollbackConfirmModal';
 import { cn } from '@renderer/lib/utils';
 import type { GitChangedFile, GitFileDiff, GitFileStatus, GitRepoInfo } from '@shared/types';
+
+/** 기본 외부 에디터 명령. 향후 전역 설정 모달에서 변경 가능. */
+const DEFAULT_EDITOR = 'code';
 
 /**
  * 변경사항 뷰 (FR-11) — 옵션 B 통합 모드
@@ -41,6 +48,18 @@ interface FileNode {
   status?: GitFileStatus;
   children?: FileNode[];
 }
+
+interface ContextMenuState {
+  filePath: string;
+  status: GitFileStatus | undefined;
+  x: number;
+  y: number;
+}
+
+type ConfirmState =
+  | { kind: 'file'; filePath: string; status: GitFileStatus }
+  | { kind: 'all'; includeUntracked: boolean }
+  | null;
 
 const STATUS_COLOR: Record<GitFileStatus, string> = {
   M: 'text-app-warning',
@@ -75,6 +94,9 @@ export default function CodeChangesView(): JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const ref = useMemo<string | undefined>(() => scopeToRef(scope), [scope]);
 
@@ -144,6 +166,73 @@ export default function CodeChangesView(): JSX.Element {
     });
   }, []);
 
+  // ── 우클릭 메뉴 / 액션 핸들러 ──
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    // 동일 우클릭 이벤트가 listener에 즉시 잡혀 닫히는 것 방지
+    const t = setTimeout(() => {
+      window.addEventListener('click', closeContextMenu);
+      window.addEventListener('contextmenu', closeContextMenu);
+    }, 0);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('click', closeContextMenu);
+      window.removeEventListener('contextmenu', closeContextMenu);
+    };
+  }, [contextMenu, closeContextMenu]);
+
+  const handleOpenInEditor = useCallback(
+    async (filePath: string) => {
+      if (!active) return;
+      setActionError(null);
+      try {
+        await window.api.git.openInEditor(active.id, filePath, DEFAULT_EDITOR);
+      } catch (e) {
+        setActionError(`외부 에디터 실행 실패: ${(e as Error).message}`);
+      }
+    },
+    [active]
+  );
+
+  const handleCopyDiff = useCallback(
+    async (filePath: string) => {
+      if (!active) return;
+      try {
+        const d = await window.api.git.diffFile(active.id, filePath, ref);
+        const text = `--- ${filePath}\n+++ ${filePath}\n\n[BEFORE]\n${d.before}\n\n[AFTER]\n${d.after}`;
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        setActionError(`diff 복사 실패: ${(e as Error).message}`);
+      }
+    },
+    [active, ref]
+  );
+
+  const performFileRollback = useCallback(
+    async (filePath: string, status: GitFileStatus) => {
+      if (!active) return;
+      const isUntracked = status === '??';
+      await window.api.git.checkoutFile(active.id, filePath, isUntracked);
+      // 성공 후 새로고침
+      await refresh();
+      // 선택된 파일이 사라질 수 있음 — refresh가 자동 처리
+    },
+    [active, refresh]
+  );
+
+  const performRollbackAll = useCallback(
+    async (includeUntracked: boolean) => {
+      if (!active) return;
+      await window.api.git.checkoutAll(active.id, includeUntracked);
+      setSelected(null);
+      await refresh();
+    },
+    [active, refresh]
+  );
+
   // ── 빈 상태 / 안내 ──
   if (!active) {
     return <div className="panel-empty p-6">프로젝트를 선택하세요.</div>;
@@ -210,6 +299,17 @@ export default function CodeChangesView(): JSX.Element {
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
             새로고침
           </button>
+          {summary.filesChanged > 0 && (
+            <button
+              type="button"
+              onClick={() => setConfirm({ kind: 'all', includeUntracked: false })}
+              className="btn-danger text-xs"
+              title="이 폴더의 모든 변경 되돌리기"
+            >
+              <RotateCcw size={12} />
+              모두 되돌리기
+            </button>
+          )}
           <div className="flex-1" />
           <BranchBadge branch={repoInfo.branch} isProtected={repoInfo.isProtected} />
         </div>
@@ -260,6 +360,16 @@ export default function CodeChangesView(): JSX.Element {
                 onToggle={toggleFolder}
                 selected={selected}
                 onSelect={setSelected}
+                onContextMenu={(e, fileNode) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setContextMenu({
+                    filePath: fileNode.path,
+                    status: fileNode.status,
+                    x: e.clientX,
+                    y: e.clientY
+                  });
+                }}
               />
             ))}
           </div>
@@ -280,11 +390,191 @@ export default function CodeChangesView(): JSX.Element {
               filePath={selected}
               status={statusMap.get(selected)}
               ref={ref}
+              onRollback={(status) => setConfirm({ kind: 'file', filePath: selected, status })}
+              onOpenExternal={() => handleOpenInEditor(selected)}
+              onCopyDiff={() => handleCopyDiff(selected)}
             />
           )}
         </div>
       </div>
+
+      {/* 액션 에러 토스트 */}
+      {actionError && (
+        <div className="px-4 py-2 bg-app-danger/10 border-t border-app-danger/30 text-xs text-app-danger flex items-center justify-between">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-app-text-muted hover:text-app-text-primary"
+          >
+            닫기
+          </button>
+        </div>
+      )}
+
+      {/* 우클릭 컨텍스트 메뉴 */}
+      {contextMenu && (
+        <ContextMenu
+          state={contextMenu}
+          onClose={closeContextMenu}
+          onRollback={() => {
+            if (contextMenu.status) {
+              setConfirm({ kind: 'file', filePath: contextMenu.filePath, status: contextMenu.status });
+            }
+            closeContextMenu();
+          }}
+          onOpenExternal={() => {
+            handleOpenInEditor(contextMenu.filePath);
+            closeContextMenu();
+          }}
+          onCopyDiff={() => {
+            handleCopyDiff(contextMenu.filePath);
+            closeContextMenu();
+          }}
+        />
+      )}
+
+      {/* 롤백 확인 모달 */}
+      {confirm?.kind === 'file' && (
+        <RollbackConfirmModal
+          title="이 파일을 되돌리시겠습니까?"
+          description={`${confirm.filePath}\n\n${
+            confirm.status === '??' ? '미추적 파일이 삭제됩니다.' : 'HEAD 상태로 복원됩니다.'
+          }`}
+          extraWarning="이 작업은 되돌릴 수 없습니다. 먼저 [diff 복사]로 백업 가능."
+          requireTypingToken={
+            repoInfo.isProtected ? folderName(repoInfo.cwd) : undefined
+          }
+          onClose={() => setConfirm(null)}
+          onConfirm={async () => {
+            try {
+              await performFileRollback(confirm.filePath, confirm.status);
+            } catch (e) {
+              setActionError(`되돌리기 실패: ${(e as Error).message}`);
+              throw e; // modal이 닫히지 않도록
+            }
+          }}
+        />
+      )}
+      {confirm?.kind === 'all' && (
+        <RollbackConfirmModal
+          title="이 폴더의 모든 변경을 되돌리시겠습니까?"
+          description={`${repoInfo.cwd}\n\n${summary.filesChanged}개 파일이 HEAD 상태로 복원됩니다.`}
+          extraWarning={`이 작업은 되돌릴 수 없습니다.${
+            confirm.includeUntracked ? '\n미추적(신규) 파일도 함께 삭제됩니다.' : ''
+          }`}
+          requireTypingToken={folderName(repoInfo.cwd) || 'CONFIRM'}
+          onClose={() => setConfirm(null)}
+          onConfirm={async () => {
+            try {
+              await performRollbackAll(confirm.includeUntracked);
+            } catch (e) {
+              setActionError(`전체 되돌리기 실패: ${(e as Error).message}`);
+              throw e;
+            }
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** OS 경로의 마지막 폴더명 추출 (확인 토큰용) */
+function folderName(cwd: string | null): string {
+  if (!cwd) return '';
+  const norm = cwd.replace(/\\/g, '/').replace(/\/$/, '');
+  const idx = norm.lastIndexOf('/');
+  return idx >= 0 ? norm.slice(idx + 1) : norm;
+}
+
+// ── 우클릭 컨텍스트 메뉴 ──
+
+function ContextMenu({
+  state,
+  onClose,
+  onRollback,
+  onOpenExternal,
+  onCopyDiff
+}: {
+  state: ContextMenuState;
+  onClose: () => void;
+  onRollback: () => void;
+  onOpenExternal: () => void;
+  onCopyDiff: () => void;
+}): JSX.Element {
+  // 화면 경계 보정 (대략): 우측·하단으로 메뉴가 넘치지 않게
+  const style: React.CSSProperties = {
+    position: 'fixed',
+    left: Math.min(state.x, window.innerWidth - 200),
+    top: Math.min(state.y, window.innerHeight - 140),
+    zIndex: 100
+  };
+  const isChanged = !!state.status;
+
+  return (
+    <div
+      style={style}
+      className="bg-app-bg-secondary border border-white/10 rounded-md shadow-xl py-1 min-w-[180px]"
+      onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <MenuItem
+        icon={<RotateCcw size={12} />}
+        label="되돌리기"
+        onClick={onRollback}
+        disabled={!isChanged}
+        danger
+      />
+      <MenuItem
+        icon={<Copy size={12} />}
+        label="diff 복사"
+        onClick={onCopyDiff}
+        disabled={!isChanged}
+      />
+      <div className="my-1 border-t border-white/5" />
+      <MenuItem
+        icon={<ExternalLink size={12} />}
+        label="외부 에디터에서 열기"
+        onClick={onOpenExternal}
+      />
+      <button
+        type="button"
+        onClick={onClose}
+        className="w-full text-left px-3 py-1.5 text-[11px] text-app-text-muted hover:bg-white/5"
+      >
+        닫기
+      </button>
+    </div>
+  );
+}
+
+function MenuItem({
+  icon,
+  label,
+  onClick,
+  disabled,
+  danger
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        'w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs transition-colors',
+        disabled && 'opacity-40 cursor-not-allowed',
+        !disabled && (danger ? 'text-app-danger hover:bg-app-danger/10' : 'text-app-text-primary hover:bg-white/5')
+      )}
+    >
+      {icon}
+      {label}
+    </button>
   );
 }
 
@@ -294,12 +584,18 @@ function FileViewer({
   projectId,
   filePath,
   status,
-  ref
+  ref,
+  onRollback,
+  onOpenExternal,
+  onCopyDiff
 }: {
   projectId: string;
   filePath: string;
   status?: GitFileStatus;
   ref?: string;
+  onRollback: (status: GitFileStatus) => void;
+  onOpenExternal: () => void;
+  onCopyDiff: () => void;
 }): JSX.Element {
   const [diff, setDiff] = useState<GitFileDiff | null>(null);
   const [single, setSingle] = useState<{ content: string; binary: boolean } | null>(null);
@@ -337,12 +633,42 @@ function FileViewer({
         ) : (
           <Eye size={12} className="text-app-text-muted" />
         )}
-        <span className="font-mono text-app-text-primary truncate" title={filePath}>
+        <span className="font-mono text-app-text-primary truncate flex-1 min-w-0" title={filePath}>
           {filePath}
         </span>
         {status && (
           <span className={cn('text-[10px] font-mono', STATUS_COLOR[status])}>[{status}]</span>
         )}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenExternal}
+            className="p-1 rounded text-app-text-muted hover:text-app-text-primary hover:bg-white/5 transition-colors"
+            title="외부 에디터에서 열기"
+          >
+            <ExternalLink size={12} />
+          </button>
+          {status && (
+            <>
+              <button
+                type="button"
+                onClick={onCopyDiff}
+                className="p-1 rounded text-app-text-muted hover:text-app-text-primary hover:bg-white/5 transition-colors"
+                title="diff 복사"
+              >
+                <Copy size={12} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onRollback(status)}
+                className="p-1 rounded text-app-text-muted hover:text-app-danger hover:bg-app-danger/10 transition-colors"
+                title="되돌리기"
+              >
+                <RotateCcw size={12} />
+              </button>
+            </>
+          )}
+        </div>
       </div>
       <div className="flex-1 overflow-hidden">
         {error ? (
@@ -404,7 +730,8 @@ function TreeItem({
   expanded,
   onToggle,
   selected,
-  onSelect
+  onSelect,
+  onContextMenu
 }: {
   node: FileNode;
   depth: number;
@@ -412,6 +739,7 @@ function TreeItem({
   onToggle: (path: string) => void;
   selected: string | null;
   onSelect: (path: string) => void;
+  onContextMenu: (e: React.MouseEvent, node: FileNode) => void;
 }): JSX.Element {
   const isOpen = expanded.has(node.path);
   const isSelected = selected === node.path;
@@ -448,6 +776,7 @@ function TreeItem({
               onToggle={onToggle}
               selected={selected}
               onSelect={onSelect}
+              onContextMenu={onContextMenu}
             />
           ))}
       </div>
@@ -459,6 +788,7 @@ function TreeItem({
     <button
       type="button"
       onClick={() => onSelect(node.path)}
+      onContextMenu={(e) => onContextMenu(e, node)}
       className={cn(
         'w-full text-left flex items-center gap-1 py-0.5 text-xs hover:bg-white/5 transition-colors',
         isSelected && 'bg-app-accent/10'

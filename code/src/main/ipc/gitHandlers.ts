@@ -104,4 +104,46 @@ export function registerGitHandlers(projectRepo: ProjectRepo): void {
       }
     }
   );
+
+  // ── Phase 20: 롤백 / 외부 IDE ──
+
+  // 단일 파일 되돌리기 (tracked → checkout, untracked → clean)
+  ipcMain.handle(
+    'git:checkoutFile',
+    async (_e, projectId: string, filePath: string, isUntracked: boolean) => {
+      const cwd = pickCodePath(projectId, projectRepo);
+      if (!cwd) throw new Error('코드 경로가 설정되지 않았습니다.');
+      if (isUntracked) {
+        await git.cleanFile(cwd, filePath);
+      } else {
+        await git.checkoutFile(cwd, filePath);
+      }
+      return { ok: true };
+    }
+  );
+
+  // 사용자 폴더 내부 전체 되돌리기 + 미추적 파일 정리
+  ipcMain.handle(
+    'git:checkoutAll',
+    async (_e, projectId: string, includeUntracked: boolean) => {
+      const cwd = pickCodePath(projectId, projectRepo);
+      if (!cwd) throw new Error('코드 경로가 설정되지 않았습니다.');
+      await git.checkoutAll(cwd);
+      if (includeUntracked) {
+        await git.cleanAll(cwd);
+      }
+      return { ok: true };
+    }
+  );
+
+  // 외부 에디터로 파일 열기
+  ipcMain.handle(
+    'git:openInEditor',
+    async (_e, projectId: string, filePath: string, editorCmd: string) => {
+      const cwd = pickCodePath(projectId, projectRepo);
+      if (!cwd) throw new Error('코드 경로가 설정되지 않았습니다.');
+      await git.openInEditor(cwd, filePath, editorCmd);
+      return { ok: true };
+    }
+  );
 }
