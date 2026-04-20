@@ -19,17 +19,25 @@ export function registerClaudeHandlers(mainWindow: BrowserWindow): void {
 
       const session = new ClaudeSession(cwd);
 
+      // 모든 send 전에 webContents 살아있는지 가드 (앱 종료 시 emit 발생 케이스)
+      const safeSend = (channel: string, ...args: unknown[]): void => {
+        if (mainWindow.isDestroyed()) return;
+        const wc = mainWindow.webContents;
+        if (wc.isDestroyed()) return;
+        wc.send(channel, ...args);
+      };
+
       session.on('data', (text: string) => {
-        mainWindow.webContents.send('claude:stream', sessionId, text);
+        safeSend('claude:stream', sessionId, text);
       });
 
       session.on('error', (err: Error) => {
-        mainWindow.webContents.send('claude:error', sessionId, err.message);
+        safeSend('claude:error', sessionId, err.message);
       });
 
       session.on('exit', (code: number | null) => {
         sessions.delete(sessionId);
-        mainWindow.webContents.send('claude:exit', sessionId, code);
+        safeSend('claude:exit', sessionId, code);
       });
 
       session.start();

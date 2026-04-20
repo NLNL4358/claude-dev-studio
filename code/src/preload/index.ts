@@ -3,7 +3,8 @@ import { electronAPI } from '@electron-toolkit/preload';
 import type {
   Project, ProjectCreateInput, ProjectUpdateInput,
   DbConnection, DbConnectionCreateInput, DbConnectionUpdateInput, DbType,
-  GitChangedFile, GitFileDiff, GitRepoInfo
+  GitChangedFile, GitFileDiff, GitRepoInfo,
+  ClaudeStatusInfo, ClaudeVerifyAuthResult
 } from '@shared/types';
 
 /**
@@ -45,14 +46,43 @@ const api = {
       ipcRenderer.invoke('claude:stop', sessionId),
     status: (sessionId: string): Promise<{ alive: boolean }> =>
       ipcRenderer.invoke('claude:status', sessionId),
+    // 모든 on* 함수: 이전 listener 자동 제거 후 등록 (React StrictMode 중복 방지)
     onStream: (callback: (sessionId: string, text: string) => void): void => {
+      ipcRenderer.removeAllListeners('claude:stream');
       ipcRenderer.on('claude:stream', (_e, sessionId, text) => callback(sessionId, text));
     },
     onError: (callback: (sessionId: string, error: string) => void): void => {
+      ipcRenderer.removeAllListeners('claude:error');
       ipcRenderer.on('claude:error', (_e, sessionId, error) => callback(sessionId, error));
     },
     onExit: (callback: (sessionId: string, code: number | null) => void): void => {
+      ipcRenderer.removeAllListeners('claude:exit');
       ipcRenderer.on('claude:exit', (_e, sessionId, code) => callback(sessionId, code));
+    },
+    // Phase 16: 진단 / 설치
+    getStatus: (): Promise<ClaudeStatusInfo> => ipcRenderer.invoke('claude:getStatus'),
+    getCachedStatus: (): Promise<ClaudeStatusInfo | null> =>
+      ipcRenderer.invoke('claude:getCachedStatus'),
+    verifyAuth: (): Promise<ClaudeVerifyAuthResult> => ipcRenderer.invoke('claude:verifyAuth'),
+    install: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('claude:install'),
+    openLoginGuide: (): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('claude:openLoginGuide'),
+    onInstallLog: (cb: (line: string) => void): void => {
+      ipcRenderer.removeAllListeners('claude:install-log');
+      ipcRenderer.on('claude:install-log', (_e, line) => cb(line));
+    },
+    onInstallDone: (cb: (result: { ok: boolean; code: number | null; message?: string }) => void): void => {
+      ipcRenderer.removeAllListeners('claude:install-done');
+      ipcRenderer.on('claude:install-done', (_e, result) => cb(result));
+    },
+    onInstallError: (cb: (msg: string) => void): void => {
+      ipcRenderer.removeAllListeners('claude:install-error');
+      ipcRenderer.on('claude:install-error', (_e, msg) => cb(msg));
+    },
+    onStatusChanged: (cb: (info: ClaudeStatusInfo) => void): void => {
+      ipcRenderer.removeAllListeners('claude:status-changed');
+      ipcRenderer.on('claude:status-changed', (_e, info) => cb(info));
     }
   },
   db: {

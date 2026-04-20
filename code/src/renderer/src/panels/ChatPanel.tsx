@@ -15,6 +15,13 @@ interface ChatMessage {
   timestamp: number;
 }
 
+/** ms timestamp 기반 + 랜덤 suffix로 같은 ms에서도 고유 보장 */
+let _seq = 0;
+function uniqueId(): string {
+  _seq = (_seq + 1) % 1_000_000;
+  return `${Date.now()}-${_seq}`;
+}
+
 export default function ChatPanel(): JSX.Element {
   const active = useProjectStore(selectActiveProject);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -22,6 +29,7 @@ export default function ChatPanel(): JSX.Element {
   const [alive, setAlive] = useState(false);
   const bufferRef = useRef('');
   const sessionIdRef = useRef<string | null>(null);
+  const streamingIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const sessionId = active ? `session-${active.id}` : null;
@@ -32,17 +40,18 @@ export default function ChatPanel(): JSX.Element {
     window.api.claude.onStream((sid, text) => {
       if (sid !== sessionIdRef.current) return;
       bufferRef.current += text;
-      // 메시지 목록에서 마지막 assistant 메시지 갱신 (스트리밍 청크 병합)
+      const streamId = streamingIdRef.current ?? `streaming-${uniqueId()}`;
+      streamingIdRef.current = streamId;
+      // 메시지 목록에서 현재 응답의 assistant 메시지 갱신 (스트리밍 청크 병합)
       setMessages((prev) => {
         const last = prev[prev.length - 1];
-        if (last?.role === 'assistant' && last.id === 'streaming') {
+        if (last?.role === 'assistant' && last.id === streamId) {
           return [...prev.slice(0, -1), { ...last, content: bufferRef.current }];
-        } else {
-          return [
-            ...prev,
-            { id: 'streaming', role: 'assistant', content: bufferRef.current, timestamp: Date.now() }
-          ];
         }
+        return [
+          ...prev,
+          { id: streamId, role: 'assistant', content: bufferRef.current, timestamp: Date.now() }
+        ];
       });
     });
 
@@ -52,7 +61,7 @@ export default function ChatPanel(): JSX.Element {
       setMessages((prev) => [
         ...prev,
         {
-          id: `sys-${Date.now()}`,
+          id: `sys-${uniqueId()}`,
           role: 'system',
           content: `세션 종료 (코드: ${code})`,
           timestamp: Date.now()
@@ -65,7 +74,7 @@ export default function ChatPanel(): JSX.Element {
       setMessages((prev) => [
         ...prev,
         {
-          id: `err-${Date.now()}`,
+          id: `err-${uniqueId()}`,
           role: 'system',
           content: `오류: ${error}`,
           timestamp: Date.now()
@@ -98,7 +107,7 @@ export default function ChatPanel(): JSX.Element {
       setAlive(true);
       setMessages([
         {
-          id: `sys-${Date.now()}`,
+          id: `sys-${uniqueId()}`,
           role: 'system',
           content: `Claude 세션 시작 (cwd: ${cwd})`,
           timestamp: Date.now()
@@ -118,10 +127,12 @@ export default function ChatPanel(): JSX.Element {
     const text = input.trim();
     setInput('');
     bufferRef.current = '';
+    // 새 응답이 시작되면 새 streaming id 부여 (이전 응답의 id와 분리)
+    streamingIdRef.current = null;
 
     setMessages((prev) => [
       ...prev,
-      { id: `user-${Date.now()}`, role: 'user', content: text, timestamp: Date.now() }
+      { id: `user-${uniqueId()}`, role: 'user', content: text, timestamp: Date.now() }
     ]);
 
     await window.api.claude.send(sessionId, text);

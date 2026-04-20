@@ -11,6 +11,8 @@ import { QueryHistoryRepo } from '@main/db/repos/queryHistoryRepo';
 import { registerDbViewerHandlers, closeAllDrivers } from '@main/ipc/dbViewerHandlers';
 import { registerSafetyHandlers } from '@main/ipc/safetyHandlers';
 import { registerGitHandlers } from '@main/ipc/gitHandlers';
+import { registerClaudeAuthHandlers } from '@main/ipc/claudeAuthHandlers';
+import { setupPath } from '@main/utils/setupPath';
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -66,8 +68,11 @@ function setupDatabase(): void {
   registerGitHandlers(projectRepo);
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.claude-dev-studio');
+
+  // Electron 앱의 PATH 보강 (npm global bin 등 누락 보완)
+  await setupPath();
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window);
@@ -80,12 +85,18 @@ app.whenReady().then(() => {
   setupDatabase();
 
   const win = createWindow();
-  if (win) registerClaudeHandlers(win);
+  if (win) {
+    registerClaudeHandlers(win);
+    registerClaudeAuthHandlers(win);
+  }
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) {
       const w = createWindow();
-      if (w) registerClaudeHandlers(w);
+      if (w) {
+        registerClaudeHandlers(w);
+        registerClaudeAuthHandlers(w);
+      }
     }
   });
 });

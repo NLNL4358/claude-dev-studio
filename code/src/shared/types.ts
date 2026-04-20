@@ -99,6 +99,33 @@ export interface GitRepoInfo {
   isProtected: boolean;
 }
 
+// ── Claude CLI 진단 (FR-10.1, ADR-0005) ──
+
+export type ClaudeStatus =
+  | 'unknown'
+  | 'not_installed'
+  | 'installing'
+  | 'not_authenticated'
+  | 'authenticated'
+  | 'installed'
+  | 'version_too_low'
+  | 'error';
+
+export interface ClaudeStatusInfo {
+  status: ClaudeStatus;
+  version?: string;
+  cliPath?: string;
+  authMode?: 'oauth' | 'api-key' | 'unknown';
+  error?: string;
+  checkedAt: number;
+}
+
+export interface ClaudeVerifyAuthResult {
+  status: 'authenticated' | 'not_authenticated' | 'error';
+  mode?: 'oauth' | 'api-key';
+  error?: string;
+}
+
 // ── Claude Session / Message ───────────────────────────
 
 export interface ClaudeSession {
