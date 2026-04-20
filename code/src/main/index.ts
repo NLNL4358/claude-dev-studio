@@ -10,6 +10,7 @@ import { registerClaudeHandlers, closeAllSessions } from '@main/claude/bridge';
 import { QueryHistoryRepo } from '@main/db/repos/queryHistoryRepo';
 import { registerDbViewerHandlers, closeAllDrivers } from '@main/ipc/dbViewerHandlers';
 import { registerSafetyHandlers } from '@main/ipc/safetyHandlers';
+import { registerGitHandlers } from '@main/ipc/gitHandlers';
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -62,6 +63,7 @@ function setupDatabase(): void {
   registerConnectionHandlers(connRepo, projectRepo);
   registerDbViewerHandlers(connRepo, historyRepo);
   registerSafetyHandlers(connRepo);
+  registerGitHandlers(projectRepo);
 }
 
 app.whenReady().then(() => {

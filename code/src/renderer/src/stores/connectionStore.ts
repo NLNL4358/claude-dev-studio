@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import type { DbConnection, DbConnectionCreateInput, DbType } from '@shared/types';
+import type {
+  DbConnection,
+  DbConnectionCreateInput,
+  DbConnectionUpdateInput,
+  DbType
+} from '@shared/types';
 
 export interface TestConnectionInput {
   dbType: DbType;
@@ -8,6 +13,8 @@ export interface TestConnectionInput {
   username: string;
   password: string;
   databaseName: string;
+  /** 수정 모드에서 password가 비어있을 때 keytar에서 기존 비번을 찾기 위한 연결 ID */
+  existingId?: string;
 }
 
 export interface TestConnectionResult {
@@ -24,6 +31,11 @@ interface ConnectionState {
 
   load: (projectId: string) => Promise<void>;
   create: (input: DbConnectionCreateInput) => Promise<DbConnection>;
+  update: (
+    projectId: string,
+    id: string,
+    patch: DbConnectionUpdateInput
+  ) => Promise<DbConnection | null>;
   test: (input: TestConnectionInput) => Promise<TestConnectionResult>;
   remove: (projectId: string, id: string) => Promise<void>;
 }
@@ -50,6 +62,12 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     const created = await window.api.connection.create(input);
     await get().load(input.projectId);
     return created;
+  },
+
+  update: async (projectId, id, patch) => {
+    const updated = await window.api.connection.update(id, patch);
+    await get().load(projectId);
+    return updated;
   },
 
   test: async (input) => {

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { X, Plug, Save, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useConnectionStore } from '@renderer/stores/connectionStore';
-import type { DbType, DbEnvironment, DbAccessMode } from '@shared/types';
+import type { DbConnection, DbType, DbEnvironment, DbAccessMode } from '@shared/types';
 
 interface Props {
   projectId: string;
   onClose: () => void;
   onSaved?: () => void;
+  /** 수정 모드 — 기존 연결 정보를 받아 편집 */
+  existing?: DbConnection;
 }
 
 interface FormState {
@@ -40,11 +42,32 @@ const initialForm = (): FormState => ({
   accessMode: 'readonly'
 });
 
-export default function ConnectionFormModal({ projectId, onClose, onSaved }: Props): JSX.Element {
+const formFromExisting = (c: DbConnection): FormState => ({
+  alias: c.alias,
+  dbType: c.dbType,
+  host: c.host,
+  port: String(c.port),
+  username: c.username,
+  password: '', // 보안상 기존 비밀번호는 표시하지 않음
+  databaseName: c.databaseName,
+  environment: c.environment,
+  accessMode: c.accessMode
+});
+
+export default function ConnectionFormModal({
+  projectId,
+  onClose,
+  onSaved,
+  existing
+}: Props): JSX.Element {
   const create = useConnectionStore((s) => s.create);
+  const update = useConnectionStore((s) => s.update);
   const test = useConnectionStore((s) => s.test);
 
-  const [form, setForm] = useState<FormState>(initialForm);
+  const isEdit = !!existing;
+  const [form, setForm] = useState<FormState>(() =>
+    existing ? formFromExisting(existing) : initialForm()
+  );
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testResult, setTestResult] = useState<{
@@ -78,6 +101,8 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
       return '포트는 1~65535 범위의 정수여야 합니다.';
     if (!form.username.trim()) return '사용자명을 입력하세요.';
     if (!form.databaseName.trim()) return '데이터베이스명을 입력하세요.';
+    // 신규 등록 시에만 비밀번호 필수, 수정 시에는 빈 칸이면 기존 유지
+    if (!isEdit && !form.password) return '비밀번호를 입력하세요.';
     return null;
   };
 
@@ -96,7 +121,8 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
         port: Number(form.port),
         username: form.username.trim(),
         password: form.password,
-        databaseName: form.databaseName.trim()
+        databaseName: form.databaseName.trim(),
+        ...(isEdit && existing ? { existingId: existing.id } : {})
       });
       if (result.ok) {
         setTestResult({
@@ -123,18 +149,32 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
     }
     setSaving(true);
     try {
-      await create({
-        projectId,
-        alias: form.alias.trim(),
-        dbType: form.dbType,
-        host: form.host.trim(),
-        port: Number(form.port),
-        username: form.username.trim(),
-        password: form.password,
-        databaseName: form.databaseName.trim(),
-        environment: form.environment,
-        accessMode: form.accessMode
-      });
+      if (isEdit && existing) {
+        await update(projectId, existing.id, {
+          alias: form.alias.trim(),
+          dbType: form.dbType,
+          host: form.host.trim(),
+          port: Number(form.port),
+          username: form.username.trim(),
+          databaseName: form.databaseName.trim(),
+          environment: form.environment,
+          accessMode: form.accessMode,
+          ...(form.password ? { password: form.password } : {})
+        });
+      } else {
+        await create({
+          projectId,
+          alias: form.alias.trim(),
+          dbType: form.dbType,
+          host: form.host.trim(),
+          port: Number(form.port),
+          username: form.username.trim(),
+          password: form.password,
+          databaseName: form.databaseName.trim(),
+          environment: form.environment,
+          accessMode: form.accessMode
+        });
+      }
       onSaved?.();
       onClose();
     } catch (e) {
@@ -148,14 +188,14 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-card-lg" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 className="modal-title">DB 연결 추가</h2>
+          <h2 className="modal-title">{isEdit ? 'DB 연결 수정' : 'DB 연결 추가'}</h2>
           <button type="button" className="modal-close" onClick={onClose} aria-label="닫기">
             <X size={16} />
           </button>
         </div>
 
         <div className="modal-body">
-          <Field label="별칭" required>
+          <Field label="별칭" required hint="이 연결을 부를 이름. 예: 내 개발 DB">
             <input
               type="text"
               value={form.alias}
@@ -166,7 +206,7 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="드라이버" required>
+            <Field label="DB 종류" required hint="드라이버">
               <select
                 value={form.dbType}
                 onChange={(e) => handleDbTypeChange(e.target.value as DbType)}
@@ -186,24 +226,24 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
                 onChange={(e) => setField('environment', e.target.value as DbEnvironment)}
                 className="select-field"
               >
-                <option value="dev">dev</option>
-                <option value="stage">stage</option>
-                <option value="prod">prod</option>
+                <option value="dev">dev (개발용)</option>
+                <option value="stage">stage (검증용)</option>
+                <option value="prod">prod (실서비스)</option>
               </select>
             </Field>
           </div>
 
-          <div className="grid grid-cols-[1fr_120px] gap-3">
-            <Field label="호스트" required>
+          <div className="grid grid-cols-[1fr_180px] gap-3">
+            <Field label="호스트" required hint="서버 주소">
               <input
                 type="text"
                 value={form.host}
                 onChange={(e) => setField('host', e.target.value)}
-                placeholder="localhost 또는 IP"
+                placeholder="예: localhost 또는 db.example.com"
                 className="input-field-mono"
               />
             </Field>
-            <Field label="포트" required>
+            <Field label="포트" required hint="MySQL 기본 3306">
               <input
                 type="number"
                 value={form.port}
@@ -213,18 +253,18 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
             </Field>
           </div>
 
-          <Field label="데이터베이스" required>
+          <Field label="데이터베이스" required hint="접속할 DB(스키마) 이름">
             <input
               type="text"
               value={form.databaseName}
               onChange={(e) => setField('databaseName', e.target.value)}
-              placeholder="스키마/DB 이름"
+              placeholder="예: mydb"
               className="input-field-mono"
             />
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="사용자명" required>
+            <Field label="사용자명" required hint="DB 계정">
               <input
                 type="text"
                 value={form.username}
@@ -233,18 +273,22 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
                 autoComplete="off"
               />
             </Field>
-            <Field label="비밀번호">
+            <Field
+              label="비밀번호"
+              hint={isEdit ? '비워두면 변경 안 함' : 'DB 계정의 비밀번호'}
+            >
               <input
                 type="password"
                 value={form.password}
                 onChange={(e) => setField('password', e.target.value)}
+                placeholder={isEdit ? '변경하지 않으려면 비워두세요' : ''}
                 className="input-field-mono"
                 autoComplete="new-password"
               />
             </Field>
           </div>
 
-          <Field label="접근 모드">
+          <Field label="접근 모드" hint="Claude가 이 DB에 무엇을 할 수 있는지">
             <div className="flex gap-3 text-sm">
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -254,7 +298,7 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
                   checked={form.accessMode === 'readonly'}
                   onChange={() => setField('accessMode', 'readonly')}
                 />
-                <span>읽기 전용 (권장)</span>
+                <span>읽기 전용 (조회만, 권장)</span>
               </label>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -264,7 +308,7 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
                   checked={form.accessMode === 'readwrite'}
                   onChange={() => setField('accessMode', 'readwrite')}
                 />
-                <span>읽기/쓰기</span>
+                <span>읽기/쓰기 (수정 가능)</span>
               </label>
             </div>
           </Field>
@@ -337,10 +381,12 @@ export default function ConnectionFormModal({ projectId, onClose, onSaved }: Pro
 function Field({
   label,
   required,
+  hint,
   children
 }: {
   label: string;
   required?: boolean;
+  hint?: string;
   children: React.ReactNode;
 }): JSX.Element {
   return (
@@ -348,6 +394,7 @@ function Field({
       <span className="input-label">
         {label}
         {required && <span className="text-app-danger ml-0.5">*</span>}
+        {hint && <span className="text-app-text-muted ml-1 font-normal">({hint})</span>}
       </span>
       {children}
     </label>

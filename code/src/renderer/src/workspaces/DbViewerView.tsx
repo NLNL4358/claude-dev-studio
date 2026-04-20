@@ -94,6 +94,8 @@ export default function DbViewerView(): JSX.Element {
 
 function ExplorerPane({ connId }: { connId: string }): JSX.Element {
   const [tables, setTables] = useState<{ name: string }[]>([]);
+  const [tablesLoading, setTablesLoading] = useState(false);
+  const [tablesError, setTablesError] = useState<string | null>(null);
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [columns, setColumns] = useState<{ name: string; type: string; nullable: boolean; isPrimaryKey: boolean }[]>([]);
   const [sql, setSql] = useState('');
@@ -101,7 +103,19 @@ function ExplorerPane({ connId }: { connId: string }): JSX.Element {
   const [running, setRunning] = useState(false);
 
   useEffect(() => {
-    window.api.db.tables(connId).then(setTables).catch(() => setTables([]));
+    setTablesLoading(true);
+    setTablesError(null);
+    setTables([]);
+    window.api.db
+      .tables(connId)
+      .then((t) => {
+        setTables(t);
+        setTablesLoading(false);
+      })
+      .catch((err: Error) => {
+        setTablesError(err?.message ?? String(err));
+        setTablesLoading(false);
+      });
   }, [connId]);
 
   useEffect(() => {
@@ -140,8 +154,19 @@ function ExplorerPane({ connId }: { connId: string }): JSX.Element {
             {t.name}
           </button>
         ))}
-        {tables.length === 0 && (
+        {tablesLoading && (
           <div className="text-[10px] text-app-text-muted px-1">로드 중...</div>
+        )}
+        {tablesError && (
+          <div className="px-1 py-2 space-y-1">
+            <div className="text-[10px] text-app-danger font-medium">연결 실패</div>
+            <div className="text-[10px] text-app-text-muted whitespace-pre-wrap break-words">
+              {tablesError}
+            </div>
+          </div>
+        )}
+        {!tablesLoading && !tablesError && tables.length === 0 && (
+          <div className="text-[10px] text-app-text-muted px-1">테이블이 없습니다.</div>
         )}
       </div>
 

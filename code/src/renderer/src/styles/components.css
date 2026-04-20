@@ -143,7 +143,7 @@
     @apply bg-app-bg-secondary border border-white/10 rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto;
   }
   .modal-card-lg {
-    @apply bg-app-bg-secondary border border-white/10 rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto;
+    @apply bg-app-bg-secondary border border-white/10 rounded-lg shadow-xl w-full max-w-[40vw] max-h-[90vh] overflow-y-auto;
   }
   .modal-header {
     @apply flex items-center justify-between px-5 py-3 border-b border-white/5;

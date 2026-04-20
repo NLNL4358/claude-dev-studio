@@ -2,7 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { electronAPI } from '@electron-toolkit/preload';
 import type {
   Project, ProjectCreateInput, ProjectUpdateInput,
-  DbConnection, DbConnectionCreateInput, DbType
+  DbConnection, DbConnectionCreateInput, DbConnectionUpdateInput, DbType,
+  GitChangedFile, GitFileDiff, GitRepoInfo
 } from '@shared/types';
 
 /**
@@ -25,9 +26,12 @@ const api = {
       ipcRenderer.invoke('connection:list', projectId),
     create: (input: DbConnectionCreateInput): Promise<DbConnection> =>
       ipcRenderer.invoke('connection:create', input),
+    update: (id: string, patch: DbConnectionUpdateInput): Promise<DbConnection | null> =>
+      ipcRenderer.invoke('connection:update', id, patch),
     test: (config: {
       dbType: DbType; host: string; port: number;
       username: string; password: string; databaseName: string;
+      existingId?: string; // 수정 모드에서 password 비우면 keytar에서 보강
     }): Promise<{ ok: boolean; serverVersion?: string; latencyMs: number; error?: string }> =>
       ipcRenderer.invoke('connection:test', config),
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('connection:delete', id)
@@ -77,6 +81,26 @@ const api = {
       blocked: boolean;
       reason?: string;
     }> => ipcRenderer.invoke('safety:check-readonly', connId, sql)
+  },
+  git: {
+    repoInfo: (projectId: string): Promise<GitRepoInfo> =>
+      ipcRenderer.invoke('git:repoInfo', projectId),
+    diffStatus: (projectId: string, ref?: string): Promise<GitChangedFile[]> =>
+      ipcRenderer.invoke('git:diffStatus', projectId, ref),
+    diffFile: (projectId: string, filePath: string, ref?: string): Promise<GitFileDiff> =>
+      ipcRenderer.invoke('git:diffFile', projectId, filePath, ref),
+    diffSummary: (
+      projectId: string,
+      ref?: string
+    ): Promise<{ filesChanged: number; insertions: number; deletions: number }> =>
+      ipcRenderer.invoke('git:diffSummary', projectId, ref),
+    listAllFiles: (projectId: string): Promise<string[]> =>
+      ipcRenderer.invoke('git:listAllFiles', projectId),
+    readFile: (
+      projectId: string,
+      filePath: string
+    ): Promise<{ content: string; binary: boolean }> =>
+      ipcRenderer.invoke('git:readFile', projectId, filePath)
   }
 };
 

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Info, Database, Globe, Server, Plus, type LucideIcon } from 'lucide-react';
+import { Info, Database, Globe, Server, GitCompare, Plus, type LucideIcon } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import ProjectInfoView from '@renderer/workspaces/ProjectInfoView';
 import WebViewerView from '@renderer/workspaces/WebViewerView';
 import DbViewerView from '@renderer/workspaces/DbViewerView';
 import McpDashboardView from '@renderer/workspaces/McpDashboardView';
+import CodeChangesView from '@renderer/workspaces/CodeChangesView';
 
 /**
  * 중앙 작업 영역 패널 (03-UI_설계.md §3)
@@ -12,7 +13,7 @@ import McpDashboardView from '@renderer/workspaces/McpDashboardView';
  * Phase 6/7/8/10에서 각 뷰 실제 구현.
  */
 
-type TabKey = 'info' | 'db' | 'web' | 'mcp';
+type TabKey = 'info' | 'db' | 'web' | 'mcp' | 'changes';
 
 interface Tab {
   key: TabKey;
@@ -24,7 +25,8 @@ const tabs: Tab[] = [
   { key: 'info', label: '정보', icon: Info },
   { key: 'db', label: 'DB 뷰어', icon: Database },
   { key: 'web', label: '웹뷰어', icon: Globe },
-  { key: 'mcp', label: 'MCP 대시보드', icon: Server }
+  { key: 'mcp', label: 'MCP 대시보드', icon: Server },
+  { key: 'changes', label: '변경사항', icon: GitCompare }
 ];
 
 export default function WorkspacePanel(): JSX.Element {
@@ -64,12 +66,18 @@ export default function WorkspacePanel(): JSX.Element {
         </button>
       </div>
 
-      {/* 탭 콘텐츠 */}
-      <div className="flex-1 overflow-auto p-6">
+      {/* 탭 콘텐츠 — 변경사항 탭은 자체 레이아웃이라 padding 제거 */}
+      <div
+        className={cn(
+          'flex-1 overflow-auto',
+          active === 'changes' ? 'overflow-hidden' : 'p-6'
+        )}
+      >
         {active === 'info' && <ProjectInfoView />}
         {active === 'db' && <DbViewerView />}
         {active === 'web' && <WebViewerView />}
         {active === 'mcp' && <McpDashboardView />}
+        {active === 'changes' && <CodeChangesView />}
       </div>
     </section>
   );

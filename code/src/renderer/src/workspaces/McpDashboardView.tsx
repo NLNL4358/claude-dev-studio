@@ -69,8 +69,9 @@ export default function McpDashboardView(): JSX.Element {
             host: conn.host,
             port: conn.port,
             username: conn.username,
-            password: '(keytar)', // 실 테스트는 main에서 비밀번호 로드
-            databaseName: conn.databaseName
+            password: '', // 빈 문자열 → main이 existingId로 keytar 비번 자동 사용
+            databaseName: conn.databaseName,
+            existingId: conn.id
           });
           results.push({
             label: `DB: ${conn.alias}`,

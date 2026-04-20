@@ -108,3 +108,18 @@ export async function closeAllDrivers(): Promise<void> {
   }
   driverCache.clear();
 }
+
+/**
+ * 특정 연결의 캐시된 드라이버 무효화 (연결 정보 수정·삭제 시 호출).
+ */
+export async function invalidateDriverCache(connId: string): Promise<void> {
+  const driver = driverCache.get(connId);
+  if (driver) {
+    try {
+      await driver.close();
+    } catch {
+      /* close 실패해도 캐시에서는 제거 */
+    }
+    driverCache.delete(connId);
+  }
+}

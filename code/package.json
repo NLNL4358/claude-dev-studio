@@ -33,11 +33,13 @@
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.0",
     "@electron-toolkit/utils": "^3.0.0",
+    "@monaco-editor/react": "^4.7.0",
     "better-sqlite3": "^12.9.0",
     "clsx": "^2.1.1",
     "i18next": "^26.0.5",
     "keytar": "^7.9.0",
     "lucide-react": "^1.8.0",
+    "monaco-editor": "^0.55.1",
     "mysql2": "^3.22.1",
     "pg": "^8.20.0",
     "react-i18next": "^17.0.3",

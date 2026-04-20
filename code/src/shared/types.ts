@@ -60,6 +60,45 @@ export type DbConnectionCreateInput = Omit<DbConnection, 'id' | 'keytarKey' | 'c
   password: string; // 입력 시 평문, 저장 시 keytar로 이동
 };
 
+// 수정 시: projectId/keytarKey/id/createdAt 변경 불가, password는 입력된 경우에만 갱신
+export type DbConnectionUpdateInput = Partial<
+  Omit<DbConnection, 'id' | 'projectId' | 'keytarKey' | 'createdAt'>
+> & {
+  password?: string; // 빈 문자열 또는 undefined면 비밀번호 변경 안 함
+};
+
+// ── Git (코드 변경 뷰어, FR-11) ──────────────────────
+
+export type GitFileStatus = 'M' | 'A' | 'D' | 'R' | '??';
+
+export interface GitChangedFile {
+  path: string;
+  status: GitFileStatus;
+  oldPath?: string; // 이름 변경(R)일 때 원본 경로
+}
+
+export interface GitFileDiff {
+  /** 비교 기준 시점의 파일 내용 (없으면 빈 문자열) */
+  before: string;
+  /** 비교 대상 시점의 파일 내용 (없으면 빈 문자열) */
+  after: string;
+  /** 비교 기준 시점에 파일이 존재했는지 */
+  beforeExists: boolean;
+  /** 비교 대상 시점에 파일이 존재하는지 */
+  afterExists: boolean;
+  /** 바이너리 파일이면 diff 표시 불가 */
+  binary: boolean;
+}
+
+export interface GitRepoInfo {
+  isRepo: boolean;
+  /** 사용된 코드 경로 (codePathBackend 우선, 없으면 codePathFrontend) */
+  cwd: string | null;
+  branch: string | null;
+  /** 'main', 'master', 'production' 등 운영 브랜치 여부 */
+  isProtected: boolean;
+}
+
 // ── Claude Session / Message ───────────────────────────
 
 export interface ClaudeSession {

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Save, Plus, Trash2, Database } from 'lucide-react';
+import { Save, Plus, Trash2, Database, Pencil } from 'lucide-react';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
 import { useConnectionStore, selectConnections } from '@renderer/stores/connectionStore';
 import ConnectionFormModal from '@renderer/components/ConnectionFormModal';
+import type { DbConnection } from '@shared/types';
 
 /**
  * 중앙 "정보" 탭의 컨텐츠: 프로젝트 메타데이터 편집.
@@ -24,6 +25,7 @@ export default function ProjectInfoView(): JSX.Element {
   });
   const [saved, setSaved] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<DbConnection | null>(null);
 
   useEffect(() => {
     if (active) {
@@ -154,6 +156,14 @@ export default function ProjectInfoView(): JSX.Element {
                 </span>
                 <button
                   type="button"
+                  className="p-1 rounded text-app-text-muted hover:text-app-accent hover:bg-app-accent/10 transition-colors"
+                  title="수정"
+                  onClick={() => setEditing(c)}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  type="button"
                   className="p-1 rounded text-app-text-muted hover:text-app-danger hover:bg-app-danger/10 transition-colors"
                   title="삭제"
                   onClick={() => {
@@ -186,6 +196,14 @@ export default function ProjectInfoView(): JSX.Element {
         <ConnectionFormModal
           projectId={active.id}
           onClose={() => setModalOpen(false)}
+        />
+      )}
+
+      {editing && (
+        <ConnectionFormModal
+          projectId={active.id}
+          existing={editing}
+          onClose={() => setEditing(null)}
         />
       )}
     </div>
