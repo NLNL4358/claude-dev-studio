@@ -11,12 +11,12 @@ import { randomUUID } from 'node:crypto';
  * 텍스트를 파일에 쓰고 `--append-system-prompt-file=<path>` 형태로 경로만 전달하면
  * args가 짧고 안전해진다.
  *
- * 파일은 app.getPath('temp')/claude-dev-studio/ 아래에 생성.
+ * 파일은 app.getPath('temp')/claude-studio/ 아래에 생성.
  * 사용자/세션이 정리되거나 앱 종료 시 cleanup 호출 필수.
  */
 
 function tempDir(): string {
-  return join(app.getPath('temp'), 'claude-dev-studio');
+  return join(app.getPath('temp'), 'claude-studio');
 }
 
 async function ensureTempDir(): Promise<string> {

@@ -4,7 +4,7 @@ import type { Project, DbConnection } from '@shared/types';
  * Claude 세션 시작 시 주입할 시스템 프롬프트와 추가 디렉토리 빌더.
  *
  * 핵심 원칙:
- * - Claude는 본 앱(claude-dev-studio) 안에서 동작한다는 자기 인식이 있어야 한다.
+ * - Claude는 본 앱(claude-studio) 안에서 동작한다는 자기 인식이 있어야 한다.
  * - 사용자가 묻는 것에 정확하고 친절하게 답해야 한다 (회피 금지).
  * - 위 정보를 자연스럽게 활용. 강한 행동 가이드("출력하지 마세요" 등)는 사용자 질문 회피로 이어지므로 피한다.
  */
@@ -30,7 +30,7 @@ export function buildAddDirs(project: Project, cwd: string | null): string[] {
 export function buildSystemPrompt(project: Project, connections: DbConnection[]): string {
   const lines: string[] = [];
 
-  lines.push('당신은 데스크톱 앱 "claude-dev-studio" 안에서 실행되는 Claude Code입니다.');
+  lines.push('당신은 데스크톱 앱 "claude-studio" 안에서 실행되는 Claude Code입니다.');
   lines.push('이 앱은 사용자가 코드/DB/웹을 한 화면에서 검증·작업하도록 돕는 작업환경입니다.');
   lines.push('');
   lines.push('당신은 다음 정보를 알고 있습니다 (사용자가 물으면 정확히 알려주세요):');
@@ -61,7 +61,7 @@ export function buildSystemPrompt(project: Project, connections: DbConnection[])
   }
 
   lines.push('');
-  lines.push('## 본 앱(claude-dev-studio)에서 사용자가 볼 수 있는 탭');
+  lines.push('## 본 앱(claude-studio)에서 사용자가 볼 수 있는 탭');
   lines.push('- 정보: 프로젝트 메타데이터/DB 연결 편집');
   lines.push('- DB 뷰어: 테이블 트리, SQL 에디터, 쿼리 히스토리');
   lines.push(`- 웹뷰어: 내장 브라우저${project.defaultWebUrl ? ` (기본 ${project.defaultWebUrl})` : ''}`);

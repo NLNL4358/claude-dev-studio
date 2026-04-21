@@ -3,7 +3,9 @@
  * 04-기능상세/DB_연결_관리.md §1 참고.
  */
 
-const SERVICE_NAME = 'claude-dev-studio';
+const SERVICE_NAME = 'claude-studio';
+/** Phase 17: Claude API 키는 별도 account 키로 keytar에 저장 */
+const CLAUDE_API_KEY_ACCOUNT = 'anthropic-api-key';
 
 // keytar는 native 모듈이라 dynamic require 사용 (빌드 시 externalize)
 function getKeytar(): typeof import('keytar') {
@@ -24,4 +26,21 @@ export async function getPassword(connectionId: string): Promise<string | null> 
 export async function deletePassword(connectionId: string): Promise<boolean> {
   const keytar = getKeytar();
   return keytar.deletePassword(SERVICE_NAME, connectionId);
+}
+
+// ── Phase 17: Claude API 키 ───────────────────────────────
+
+export async function saveClaudeApiKey(apiKey: string): Promise<void> {
+  const keytar = getKeytar();
+  await keytar.setPassword(SERVICE_NAME, CLAUDE_API_KEY_ACCOUNT, apiKey);
+}
+
+export async function getClaudeApiKey(): Promise<string | null> {
+  const keytar = getKeytar();
+  return keytar.getPassword(SERVICE_NAME, CLAUDE_API_KEY_ACCOUNT);
+}
+
+export async function deleteClaudeApiKey(): Promise<boolean> {
+  const keytar = getKeytar();
+  return keytar.deletePassword(SERVICE_NAME, CLAUDE_API_KEY_ACCOUNT);
 }

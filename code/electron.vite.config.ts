@@ -13,7 +13,7 @@ export default defineConfig({
     },
     build: {
       rollupOptions: {
-        // 별도 entry: claude-dev-studio MCP 서버 (UtilityProcess.fork 대상)
+        // 별도 entry: claude-studio MCP 서버 (UtilityProcess.fork 대상)
         input: {
           index: resolve('src/main/index.ts'),
           'mcp-server': resolve('src/main/mcp-server/server.ts')

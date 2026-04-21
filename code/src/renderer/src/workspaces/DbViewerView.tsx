@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Database, Play, Clock, Table2, Columns3 } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
-import type { DbConnection, QueryHistoryEntry } from '@shared/types';
+import { useConnectionStore, selectConnections } from '@renderer/stores/connectionStore';
+import type { QueryHistoryEntry } from '@shared/types';
 
 /**
  * DB 뷰어 (03-UI_설계.md §4.2, FR-6)
@@ -26,17 +27,28 @@ function onClaudeQueryEvent(cb: (e: ClaudeQueryEvent) => void): () => void {
 
 export default function DbViewerView(): JSX.Element {
   const active = useProjectStore(selectActiveProject);
-  const [connections, setConnections] = useState<DbConnection[]>([]);
+  // connectionStore 구독: 정보 탭에서 추가/수정/삭제 시 즉시 반영
+  const connections = useConnectionStore(selectConnections(active?.id ?? null));
+  const loadConnections = useConnectionStore((s) => s.load);
   const [activeConnId, setActiveConnId] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<SubTab>('explorer');
 
+  // 프로젝트 활성화 시 최신 연결 목록 로드 (정보 탭을 안 열어본 경우 대비)
   useEffect(() => {
     if (!active) return;
-    window.api.connection.list(active.id).then((conns) => {
-      setConnections(conns);
-      setActiveConnId(conns[0]?.id ?? null);
-    });
-  }, [active?.id]);
+    void loadConnections(active.id);
+  }, [active?.id, loadConnections]);
+
+  // connections 변경 시 첫 연결 자동 선택 (선택된 게 없거나 목록에서 사라졌을 때)
+  useEffect(() => {
+    if (connections.length === 0) {
+      if (activeConnId !== null) setActiveConnId(null);
+      return;
+    }
+    if (!activeConnId || !connections.some((c) => c.id === activeConnId)) {
+      setActiveConnId(connections[0].id);
+    }
+  }, [connections, activeConnId]);
 
   // Claude 쿼리 이벤트 — 해당 연결로 전환 + ExplorerPane으로 전달
   useEffect(() => {

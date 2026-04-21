@@ -112,14 +112,14 @@ export default function CodeChangesView(): JSX.Element {
     [tree, filterChanged]
   );
 
-  /** repo 정보 로드 (활성 프로젝트 변경 시) */
+  /** repo 정보 로드 (활성 프로젝트 변경 또는 코드 경로 수정 시 모두 재조회) */
   useEffect(() => {
     if (!active) {
       setRepoInfo(null);
       return;
     }
     window.api.git.repoInfo(active.id).then(setRepoInfo).catch(() => setRepoInfo(null));
-  }, [active?.id]);
+  }, [active?.id, active?.codePathBackend, active?.codePathFrontend]);
 
   /** 전체 파일 + 변경 목록 + 요약 로드 */
   const refresh = useCallback(async () => {

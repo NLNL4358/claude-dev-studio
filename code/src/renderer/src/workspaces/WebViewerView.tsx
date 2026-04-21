@@ -9,6 +9,7 @@ import {
   Minimize2
 } from 'lucide-react';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
+import { useUiStore } from '@renderer/stores/uiStore';
 
 /**
  * 내장 웹뷰어 (03-UI_설계.md §4.3, FR-4)
@@ -49,13 +50,14 @@ export default function WebViewerView(): JSX.Element {
   const [designWidth, setDesignWidth] = useState(DEFAULT_DESIGN_WIDTH);
   const [actualSize, setActualSize] = useState(false);
   const [wrapperSize, setWrapperSize] = useState({ w: 0, h: 0 });
+  const activeTab = useUiStore((s) => s.activeTab);
 
-  // 프로젝트 전환 시 기본 URL로 이동
+  // 프로젝트 전환 시 또는 정보 탭에서 기본 웹 URL 수정 시 즉시 반영
   useEffect(() => {
     const defaultUrl = active?.defaultWebUrl || 'about:blank';
     setUrl(defaultUrl);
     setInputUrl(defaultUrl);
-  }, [active?.id]);
+  }, [active?.id, active?.defaultWebUrl]);
 
   // Phase 23: Claude가 web.navigate 호출 시 URL 동기화
   useEffect(() => {
@@ -92,6 +94,22 @@ export default function WebViewerView(): JSX.Element {
     ro.observe(wrapper);
     return () => ro.disconnect();
   }, []);
+
+  // web 탭이 활성화될 때 강제 재측정 (visibility:hidden 상태에서 ResizeObserver가
+  // 0으로 굳은 경우 대비). 항상-mount 구조의 보조 안전장치.
+  useEffect(() => {
+    if (activeTab !== 'web') return;
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const rect = wrapper.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      setWrapperSize((prev) =>
+        Math.abs(prev.w - rect.width) < 1 && Math.abs(prev.h - rect.height) < 1
+          ? prev
+          : { w: rect.width, h: rect.height }
+      );
+    }
+  }, [activeTab]);
 
   const attachWebviewEvents = useCallback((wv: Electron.WebviewTag) => {
     wv.addEventListener('did-start-loading', () => setLoading(true));

@@ -3,6 +3,7 @@ import { Plus, Settings, FileText, Trash2 } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import { useProjectStore } from '@renderer/stores/projectStore';
 import NewProjectModal from '@renderer/components/NewProjectModal';
+import SettingsModal from '@renderer/components/SettingsModal';
 
 /**
  * 왼쪽 프로젝트 목록 패널 (03-UI_설계.md §2)
@@ -12,6 +13,7 @@ export default function ProjectListPanel(): JSX.Element {
   const { projects, activeId, loadAll, setActive, create, remove, loading, error } =
     useProjectStore();
   const [modalOpen, setModalOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     loadAll();
@@ -96,13 +98,14 @@ export default function ProjectListPanel(): JSX.Element {
       <div className="border-t border-white/5 p-2 space-y-1">
         <button
           type="button"
-          disabled
-          title="Phase 17에서 구현 예정"
-          className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm text-app-text-muted opacity-50 cursor-not-allowed"
+          onClick={() => setSettingsOpen(true)}
+          title="Claude API 키 등 전역 설정"
+          className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm text-app-text-muted hover:text-app-text-primary hover:bg-white/5 transition-colors"
         >
           <Settings size={14} />
-          전역 설정 <span className="text-[10px] ml-auto">(준비 중)</span>
+          전역 설정
         </button>
+        {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
         <button
           type="button"
           disabled

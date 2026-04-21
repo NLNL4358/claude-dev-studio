@@ -1,5 +1,5 @@
 /**
- * claude-dev-studio MCP 서버의 도구 핸들러 구현체.
+ * claude-studio MCP 서버의 도구 핸들러 구현체.
  *
  * MCP 서버(stdio child)가 도구 호출을 받으면 parentPort로 ToolRequest 전송 →
  * runner.ts가 이 핸들러 맵에서 함수 찾아 실행 → ToolResponse 반환.

@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron';
+import { app, shell, BrowserWindow, ipcMain, Menu } from 'electron';
 import { join } from 'node:path';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { initDatabase, closeDatabase } from '@main/db';
@@ -20,6 +20,7 @@ import { setupPath } from '@main/utils/setupPath';
 import { startMcpServer, stopMcpServer } from '@main/mcp-server/runner';
 import { registerMcpToolHandlers } from '@main/mcp-server/handlers';
 import { warmupPlaywrightMcp } from '@main/utils/playwrightWarmup';
+import { migrateUserDataFolder, migrateKeytarService } from '@main/utils/migrateAppName';
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -28,8 +29,8 @@ function createWindow(): BrowserWindow {
     minWidth: 1000,
     minHeight: 700,
     show: false,
-    autoHideMenuBar: false,
-    title: 'claude-dev-studio',
+    autoHideMenuBar: true,
+    title: 'claude-studio',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -83,7 +84,14 @@ function setupDatabase(
 }
 
 app.whenReady().then(async () => {
-  electronApp.setAppUserModelId('com.claude-dev-studio');
+  electronApp.setAppUserModelId('com.claude-studio');
+
+  // 기본 메뉴바(File/Edit/View/Window/Help) 제거 — 본 앱은 자체 UI만 사용
+  Menu.setApplicationMenu(null);
+
+  // 앱 이름 변경 마이그레이션: claude-dev-studio → claude-studio
+  // (옛 사용자 데이터·keytar 자동 이전, 신규 사용자는 no-op)
+  migrateUserDataFolder();
 
   // Electron 앱의 PATH 보강 (npm global bin 등 누락 보완)
   await setupPath();
@@ -105,7 +113,16 @@ app.whenReady().then(async () => {
   // DB 초기화 + 도메인 IPC 등록
   const { projectRepo, connRepo } = setupDatabase(getMainWindow);
 
-  // claude-dev-studio MCP HTTP 브리지 시작 + 도구 핸들러 등록 (FR-12)
+  // keytar 마이그레이션 (DB 초기화 후 — connection IDs 알아야 함)
+  void (async (): Promise<void> => {
+    const allConnIds = projectRepo
+      .list()
+      .flatMap((p) => connRepo.listByProject(p.id))
+      .map((c) => c.id);
+    await migrateKeytarService(allConnIds);
+  })();
+
+  // claude-studio MCP HTTP 브리지 시작 + 도구 핸들러 등록 (FR-12)
   registerMcpToolHandlers({
     projectRepo,
     connRepo,

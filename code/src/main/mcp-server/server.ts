@@ -1,5 +1,5 @@
 /**
- * claude-dev-studio MCP 서버 (FR-12).
+ * claude-studio MCP 서버 (FR-12).
  *
  * Claude Code CLI가 .mcp.json 보고 직접 spawn한다.
  * 도구 호출이 들어오면 본 앱 main 프로세스의 HTTP 브리지로 fetch.
@@ -42,7 +42,7 @@ async function callBridge(tool: ToolName, input: Record<string, unknown>): Promi
 }
 
 const server = new McpServer({
-  name: 'claude-dev-studio',
+  name: 'claude-studio',
   version: '0.1.0'
 });
 
@@ -50,7 +50,7 @@ const server = new McpServer({
 server.registerTool(
   'app_get_state',
   {
-    description: '본 앱(claude-dev-studio)의 현재 상태(활성 프로젝트, 활성 탭 등)를 조회',
+    description: '본 앱(claude-studio)의 현재 상태(활성 프로젝트, 활성 탭 등)를 조회',
     inputSchema: {}
   },
   async () => {
@@ -237,10 +237,10 @@ server.registerTool(
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error('[claude-dev-studio MCP] server started; bridge=' + BRIDGE_URL);
+  console.error('[claude-studio MCP] server started; bridge=' + BRIDGE_URL);
 }
 
 main().catch((err) => {
-  console.error('[claude-dev-studio MCP] fatal:', err);
+  console.error('[claude-studio MCP] fatal:', err);
   process.exit(1);
 });

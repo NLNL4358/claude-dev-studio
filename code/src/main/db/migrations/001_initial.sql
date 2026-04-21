@@ -1,4 +1,4 @@
--- claude-dev-studio 초기 스키마
+-- claude-studio 초기 스키마
 -- 생성일: 2026-04-16
 -- 참조: 02-기술_아키텍처.md §4
 

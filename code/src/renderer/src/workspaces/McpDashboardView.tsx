@@ -12,9 +12,10 @@ import {
   Terminal
 } from 'lucide-react';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
+import { useConnectionStore, selectConnections } from '@renderer/stores/connectionStore';
 import { useClaudeStore } from '@renderer/stores/claudeStore';
 import { cn } from '@renderer/lib/utils';
-import type { ClaudeStatus, DbConnection } from '@shared/types';
+import type { ClaudeStatus } from '@shared/types';
 
 /**
  * MCP 대시보드 + 상태 진단 (03-UI_설계.md §4.4, FR-3, FR-8)
@@ -36,14 +37,16 @@ const statusIcons = {
 
 export default function McpDashboardView(): JSX.Element {
   const active = useProjectStore(selectActiveProject);
-  const [connections, setConnections] = useState<DbConnection[]>([]);
+  // connectionStore 구독: 정보 탭에서 추가/수정/삭제 시 즉시 반영
+  const connections = useConnectionStore(selectConnections(active?.id ?? null));
+  const loadConnections = useConnectionStore((s) => s.load);
   const [items, setItems] = useState<StatusItem[]>([]);
   const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     if (!active) return;
-    window.api.connection.list(active.id).then(setConnections);
-  }, [active?.id]);
+    void loadConnections(active.id);
+  }, [active?.id, loadConnections]);
 
   const runDiagnosis = async (): Promise<void> => {
     if (!active) return;

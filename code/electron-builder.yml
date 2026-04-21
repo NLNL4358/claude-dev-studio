@@ -1,5 +1,5 @@
-appId: com.claude-dev-studio
-productName: claude-dev-studio
+appId: com.claude-studio
+productName: claude-studio
 copyright: Copyright © 2026
 
 directories:
@@ -28,12 +28,12 @@ win:
     - target: nsis
       arch:
         - x64
-  executableName: claude-dev-studio
+  executableName: claude-studio
 
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
-  shortcutName: claude-dev-studio
-  uninstallDisplayName: claude-dev-studio
+  shortcutName: claude-studio
+  uninstallDisplayName: claude-studio
   createDesktopShortcut: always
 
 mac:

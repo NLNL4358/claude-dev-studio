@@ -7,7 +7,7 @@ import { writeTempPromptFile, cleanupTempFile } from '@main/utils/tempFile';
 import { setActiveProject } from '@main/mcp-server/handlers';
 import { getMcpServerEntry } from '@main/mcp-server/runner';
 import { writeConfigFiles, type EnvEntry } from '@main/mcp/configWriter';
-import { getPassword } from '@main/security/credentials';
+import { getPassword, getClaudeApiKey } from '@main/security/credentials';
 import type { ProjectRepo } from '@main/db/repos/projectRepo';
 import type { ConnectionRepo } from '@main/db/repos/connectionRepo';
 
@@ -92,10 +92,17 @@ export function registerClaudeHandlers(
       console.log('[claude:start] addDirs:', addDirs);
       console.log('[claude:start] mcpConfigPaths final:', mcpConfigPaths);
 
+      // Phase 17: API 키가 keytar에 저장돼 있으면 ANTHROPIC_API_KEY로 주입.
+      // 없으면 OAuth(claude login) 방식으로 동작.
+      const apiKey = await getClaudeApiKey();
+      const env: Record<string, string> = {};
+      if (apiKey) env.ANTHROPIC_API_KEY = apiKey;
+
       const session = new ClaudeSession(cwd, {
         addDirs,
         appendSystemPromptFile: promptFile,
         mcpConfigPaths,
+        env,
         // -p 모드는 interactive 권한 승인 못 받음 → MCP 도구를 자동 승인하도록 bypass.
         // 본 앱 자체 safety classifier가 critical/high 쿼리는 별도 차단함 (Phase 24).
         permissionMode: 'bypassPermissions',

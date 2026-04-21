@@ -78,6 +78,13 @@ const api = {
       ipcRenderer.invoke('claude:install'),
     openLoginGuide: (): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke('claude:openLoginGuide'),
+    // Phase 17: API 키 관리
+    setApiKey: (apiKey: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('claude:setApiKey', apiKey),
+    getApiKeyStatus: (): Promise<{ hasKey: boolean }> =>
+      ipcRenderer.invoke('claude:getApiKeyStatus'),
+    clearApiKey: (): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('claude:clearApiKey'),
     onInstallLog: (cb: (line: string) => void): void => {
       ipcRenderer.removeAllListeners('claude:install-log');
       ipcRenderer.on('claude:install-log', (_e, line) => cb(line));

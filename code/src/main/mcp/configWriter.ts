@@ -65,7 +65,7 @@ export interface EnvEntry {
 
 export function generateEnvContent(entries: EnvEntry[]): string {
   const lines = [
-    '# claude-dev-studio 자동 생성 — UI에서 관리하세요.',
+    '# claude-studio 자동 생성 — UI에서 관리하세요.',
     `# 생성일: ${new Date().toISOString()}`,
     ''
   ];
@@ -129,7 +129,7 @@ export function generateMcpJson(entries: EnvEntry[]): McpJsonStructure {
 
 // ── 파일 쓰기 ──
 
-/** 본 앱 자체 MCP 서버 entry (claude-dev-studio MCP 서버가 항상 등록되도록) */
+/** 본 앱 자체 MCP 서버 entry (claude-studio MCP 서버가 항상 등록되도록) */
 export interface SelfMcpEntry {
   command: string;
   args: string[];
@@ -165,10 +165,10 @@ export function writeConfigFiles(
 
   const generated = generateMcpJson(entries);
 
-  // claude-dev-studio MCP 서버 자동 등록 (FR-12.1)
+  // claude-studio MCP 서버 자동 등록 (FR-12.1)
   const selfMcpEntry: McpJsonStructure['mcpServers'] = selfMcp
     ? {
-        'claude-dev-studio': {
+        'claude-studio': {
           command: selfMcp.command,
           args: selfMcp.args,
           env: selfMcp.env

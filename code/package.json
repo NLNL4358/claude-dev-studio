@@ -1,5 +1,5 @@
 {
-  "name": "claude-dev-studio",
+  "name": "claude-studio",
   "version": "0.1.0",
   "description": "Claude Code를 활용한 개발·디버깅 자동화를 위한 데스크톱 통합 관리 도구",
   "main": "./out/main/index.js",

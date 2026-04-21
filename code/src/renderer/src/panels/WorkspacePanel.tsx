@@ -78,8 +78,10 @@ export default function WorkspacePanel(): JSX.Element {
         </button>
       </div>
 
-      {/* 탭 콘텐츠 — 모든 탭을 항상 mount하고 visibility만 토글하여 상태 유지
-          (webview browsing context, SQL editor 내용, 결과 등 보존) */}
+      {/* 탭 콘텐츠 — 모든 탭을 항상 mount하여 React state 보존.
+          비활성 탭은 display:none으로 완전 숨김 (Monaco DiffEditor의 위젯 등이
+          visibility:hidden을 무시하고 보이는 문제 회피).
+          웹뷰어만 visibility:hidden 사용 — webview의 browsing context를 살아있게 유지. */}
       <div className="flex-1 relative">
         <TabPanel active={active === 'info'} pad>
           <ProjectInfoView />
@@ -87,7 +89,7 @@ export default function WorkspacePanel(): JSX.Element {
         <TabPanel active={active === 'db'} pad>
           <DbViewerView />
         </TabPanel>
-        <TabPanel active={active === 'web'} pad>
+        <TabPanel active={active === 'web'} pad keepLive>
           <WebViewerView />
         </TabPanel>
         <TabPanel active={active === 'mcp'} pad>
@@ -104,18 +106,22 @@ export default function WorkspacePanel(): JSX.Element {
 function TabPanel({
   active,
   pad,
+  keepLive = false,
   children
 }: {
   active: boolean;
   pad: boolean;
+  /** true면 비활성 시 visibility:hidden(렌더 유지) — webview처럼 살아있어야 하는 컴포넌트용. 기본은 display:none */
+  keepLive?: boolean;
   children: React.ReactNode;
 }): JSX.Element {
+  const hideClass = active ? '' : keepLive ? 'invisible pointer-events-none' : 'hidden';
   return (
     <div
       className={cn(
         'absolute inset-0',
         pad ? 'overflow-auto p-6' : 'overflow-hidden',
-        !active && 'invisible pointer-events-none'
+        hideClass
       )}
       aria-hidden={!active}
     >

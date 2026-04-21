@@ -164,4 +164,52 @@ npm run dist:win             # Windows .exe 빌드 (미검증)
 ---
 
 > **이 문서는 매 작업 세션 종료 시 업데이트합니다.**
-> 마지막 업데이트: 2026-04-17 (포지셔닝 재정립 + 코드 변경 뷰어 기획 추가)
+> 마지막 업데이트: 2026-04-21 (Phase 16-fix v2 + 17 + 18 + 21~24 완료 — Beta v0.2 기능 라인 거의 완성)
+
+---
+
+## 2026-04-21 세션 — Beta v0.2 핵심 Phase 일괄 완료
+
+### 한 줄 요약
+사용자 비전 "본 앱 안의 Claude가 본 앱의 GUI/탭/뷰어를 능동 제어하여 코드/DB/웹을 직접 검증" 인프라가 구현됨. Phase 16-fix v2 → 21 → 22 → 24 → 23 → 18 → 17 순서로 완료.
+
+### 완료된 Phase
+
+| Phase | 내용 | 커밋 |
+|-------|------|------|
+| 16-fix v2 | Claude CLI 옵션 quoting 해결 (stream-json + stdin + --append-system-prompt-file) | ad78c2d |
+| 21 | 자체 MCP 서버 (HTTP 브리지 방식 — Claude가 spawn하는 mcp-server.js와 main이 localhost+토큰으로 통신) | 3f6760a |
+| 22 | uiStore + 탭 외부 제어 (`app_set_active_tab` 도구) | b244f9c |
+| 24 | DB 안전장치 백엔드 강제 + SafetyConfirmModal (critical/high 자동 차단, prod는 medium도 + DB명 재입력 강제) | f8b2459 |
+| 23 | Playwright MCP (--headless, 버전 고정, npx warmup) + web.set_viewport_width/navigate/get_current_url + 폼팩터 토글 (360~1920 + Fit/1:1 모드) | 35c448d |
+| 18 | 메시지 영속화 (claude_messages 테이블 활용 — sessionRepo.ensureSession + appendMessage, 프로젝트 활성화 시 자동 로드) | 47be77e |
+| 17 | Claude API 키 keytar 저장 (`anthropic-api-key` account) + SettingsModal + ClaudeSession env 주입 | (이번) |
+
+### 주요 결정 / 함정
+- **MCP 통신**: 처음에 utilityProcess.fork로 시도했으나 Claude는 `.mcp.json` 보고 별도 spawn하므로 별 인스턴스 → parentPort 없음 에러. **localhost HTTP + X-Bridge-Token** 방식으로 재설계.
+- **`.mcp.json` PORT/TOKEN 매번 다름**: claude:start 시 자동 재생성 (`writeConfigFiles` 호출).
+- **Playwright 첫 호출 30~60초**: `playwrightWarmup.ts`로 앱 시작 시 백그라운드 npx 캐시 + 버전 고정으로 latest 조회 절약.
+- **탭 전환 시 state 초기화**: 모든 탭 항상 mount + visibility 토글로 보존 (webview browsing context, SQL 에디터, 결과 등).
+- **프로젝트 전환 시 state 초기화**: 의도적으로 안 함 (사용자 동의: 너무 깊은 UX 불필요).
+- **API 키 형식 검증**: `sk-` prefix만 가벼운 검증 (Anthropic 키는 `sk-ant-...`).
+
+### UX 개선
+- **textarea 클릭 → 자동 세션 시작** (▶ 버튼 누를 필요 없음).
+- **웹뷰어 폼팩터 셀렉트** (📱 360 / 📱 414 / 📲 768 / 💻 1280 / 🖥 1920) + Fit/1:1 토글 + 축소 비율 배지.
+- **DB 뷰어**: Claude의 SQL 실행 결과를 자동 반영 (탭 전환 + SQL 에디터/결과 자동 갱신).
+- **토큰 사용량**: 채팅 인디케이터에 "마지막 in/out · 누적 in/out" 실시간 표시 (stream-json result usage 파싱).
+- **루트 정리**: 잘못 만들어진 root package.json/lock/node_modules 삭제 (코드는 `code/`만, 루트엔 git만).
+
+### Beta v0.2 남은 항목
+- 프로젝트 전환 시 per-project state 보존 (본 세션에서 "포기" 결정)
+- 토큰 사용량 최적화 (시스템 프롬프트 슬림화)
+- 통합 검증 시나리오 ("이 이슈 원인 (코드/DB/웹) 다 봐줘") 테스트
+- v1.0: Phase 13~15 (안정화/패키징/배포)
+
+### 실행 환경 메모
+- main 빌드 entries: `index` + `mcp-server` (electron.vite.config.ts)
+- MCP HTTP 브리지: 부팅 시 자동 시작, 포트 OS 자동 할당, 토큰 매번 새로 생성
+- Playwright MCP: 버전 0.0.70 고정, --headless, warmup으로 npx 캐시
+- API 키: keytar service `claude-dev-studio`, account `anthropic-api-key`
+
+

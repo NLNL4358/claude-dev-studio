@@ -2,6 +2,11 @@ import { ipcMain, type BrowserWindow, shell } from 'electron';
 import { detectClaudeStatus, verifyAuth } from '@main/claude/auth';
 import { claudeInstaller } from '@main/installer/claudeInstaller';
 import { applyAuthCache, writeAuthCache, clearAuthCache } from '@main/utils/authCache';
+import {
+  saveClaudeApiKey,
+  getClaudeApiKey,
+  deleteClaudeApiKey
+} from '@main/security/credentials';
 import type { ClaudeStatusInfo } from '@shared/types';
 
 /**
@@ -108,5 +113,26 @@ export function registerClaudeAuthHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle('claude:openLoginGuide', async () => {
     await shell.openExternal('https://docs.anthropic.com/en/docs/claude-code/getting-started');
     return { ok: true };
+  });
+
+  // ── Phase 17: Claude API 키 관리 ──
+  ipcMain.handle('claude:setApiKey', async (_e, apiKey: string) => {
+    const trimmed = (apiKey ?? '').trim();
+    if (!trimmed) return { ok: false, error: 'API 키가 비어 있습니다.' };
+    if (!trimmed.startsWith('sk-')) {
+      return { ok: false, error: 'Anthropic API 키 형식이 아닙니다 (sk-... 로 시작).' };
+    }
+    await saveClaudeApiKey(trimmed);
+    return { ok: true };
+  });
+
+  ipcMain.handle('claude:getApiKeyStatus', async (): Promise<{ hasKey: boolean }> => {
+    const key = await getClaudeApiKey();
+    return { hasKey: !!key };
+  });
+
+  ipcMain.handle('claude:clearApiKey', async (): Promise<{ ok: boolean }> => {
+    const ok = await deleteClaudeApiKey();
+    return { ok };
   });
 }
