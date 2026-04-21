@@ -78,19 +78,48 @@ export default function WorkspacePanel(): JSX.Element {
         </button>
       </div>
 
-      {/* 탭 콘텐츠 — 변경사항 탭은 자체 레이아웃이라 padding 제거 */}
-      <div
-        className={cn(
-          'flex-1 overflow-auto',
-          active === 'changes' ? 'overflow-hidden' : 'p-6'
-        )}
-      >
-        {active === 'info' && <ProjectInfoView />}
-        {active === 'db' && <DbViewerView />}
-        {active === 'web' && <WebViewerView />}
-        {active === 'mcp' && <McpDashboardView />}
-        {active === 'changes' && <CodeChangesView />}
+      {/* 탭 콘텐츠 — 모든 탭을 항상 mount하고 visibility만 토글하여 상태 유지
+          (webview browsing context, SQL editor 내용, 결과 등 보존) */}
+      <div className="flex-1 relative">
+        <TabPanel active={active === 'info'} pad>
+          <ProjectInfoView />
+        </TabPanel>
+        <TabPanel active={active === 'db'} pad>
+          <DbViewerView />
+        </TabPanel>
+        <TabPanel active={active === 'web'} pad>
+          <WebViewerView />
+        </TabPanel>
+        <TabPanel active={active === 'mcp'} pad>
+          <McpDashboardView />
+        </TabPanel>
+        <TabPanel active={active === 'changes'} pad={false}>
+          <CodeChangesView />
+        </TabPanel>
       </div>
     </section>
+  );
+}
+
+function TabPanel({
+  active,
+  pad,
+  children
+}: {
+  active: boolean;
+  pad: boolean;
+  children: React.ReactNode;
+}): JSX.Element {
+  return (
+    <div
+      className={cn(
+        'absolute inset-0',
+        pad ? 'overflow-auto p-6' : 'overflow-hidden',
+        !active && 'invisible pointer-events-none'
+      )}
+      aria-hidden={!active}
+    >
+      {children}
+    </div>
   );
 }

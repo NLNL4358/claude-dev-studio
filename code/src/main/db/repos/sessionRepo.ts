@@ -59,6 +59,28 @@ export class SessionRepo {
     };
   }
 
+  /**
+   * Phase 18: ChatPanel은 `session-${projectId}` 패턴의 고정 sessionId를 사용한다.
+   * 메시지 INSERT 전에 동일 ID의 session row가 존재하는지 보장 (FK 제약).
+   */
+  ensureSession(sessionId: string, projectId: string, title: string | null = null): void {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO claude_sessions
+           (id, project_id, title, created_at, last_active_at)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(sessionId, projectId, title, now, now);
+  }
+
+  /** 메시지 전체 삭제 (사용자 "대화 초기화" UX) */
+  clearMessages(sessionId: string): number {
+    return this.db
+      .prepare('DELETE FROM claude_messages WHERE session_id = ?')
+      .run(sessionId).changes;
+  }
+
   findSession(id: string): ClaudeSession | null {
     const row = this.db
       .prepare('SELECT * FROM claude_sessions WHERE id = ?')

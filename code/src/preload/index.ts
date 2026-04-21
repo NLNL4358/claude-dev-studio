@@ -4,7 +4,8 @@ import type {
   Project, ProjectCreateInput, ProjectUpdateInput,
   DbConnection, DbConnectionCreateInput, DbConnectionUpdateInput, DbType,
   GitChangedFile, GitFileDiff, GitRepoInfo,
-  ClaudeStatusInfo, ClaudeVerifyAuthResult
+  ClaudeStatusInfo, ClaudeVerifyAuthResult,
+  ClaudeMessage, ClaudeMessageRole
 } from '@shared/types';
 
 /**
@@ -176,6 +177,19 @@ const api = {
       ipcRenderer.removeAllListeners('ui:web-viewport-changed');
       ipcRenderer.on('ui:web-viewport-changed', (_e, width: number) => cb(width));
     }
+  },
+  messages: {
+    list: (sessionId: string): Promise<ClaudeMessage[]> =>
+      ipcRenderer.invoke('messages:list', sessionId),
+    append: (
+      sessionId: string,
+      projectId: string,
+      role: ClaudeMessageRole,
+      content: string
+    ): Promise<ClaudeMessage> =>
+      ipcRenderer.invoke('messages:append', sessionId, projectId, role, content),
+    clear: (sessionId: string): Promise<number> =>
+      ipcRenderer.invoke('messages:clear', sessionId)
   },
   git: {
     repoInfo: (projectId: string): Promise<GitRepoInfo> =>

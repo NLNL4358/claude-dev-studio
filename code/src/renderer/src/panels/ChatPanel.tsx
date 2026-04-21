@@ -45,9 +45,15 @@ export default function ChatPanel(): JSX.Element {
   const sessionIdRef = useRef<string | null>(null);
   const streamingIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Phase 18: 영속화 — usage 이벤트(응답 종료 시점) 핸들러에서 active를 참조하기 위해 ref로 보관
+  const activeProjectIdRef = useRef<string | null>(null);
 
   const sessionId = active ? `session-${active.id}` : null;
   const cwd = active?.codePathBackend ?? active?.codePathFrontend ?? null;
+
+  useEffect(() => {
+    activeProjectIdRef.current = active?.id ?? null;
+  }, [active?.id]);
 
   // 스트림 이벤트 바인딩 (한 번만)
   useEffect(() => {
@@ -95,6 +101,14 @@ export default function ChatPanel(): JSX.Element {
         lastOutput: u.output
       });
       setWaiting(false);
+      // Phase 18: 응답 완료 시점에 누적된 assistant 메시지를 DB에 영속화
+      const projectId = activeProjectIdRef.current;
+      const finalContent = bufferRef.current;
+      if (projectId && finalContent) {
+        void window.api.messages.append(sid, projectId, 'assistant', finalContent);
+      }
+      bufferRef.current = '';
+      streamingIdRef.current = null;
     });
 
     window.api.claude.onError((sid, error) => {
@@ -112,14 +126,28 @@ export default function ChatPanel(): JSX.Element {
     });
   }, []);
 
-  // 프로젝트 전환 시 세션 교체
+  // 프로젝트 전환 시 세션 교체 + 영속된 메시지 로드 (Phase 18)
   useEffect(() => {
     sessionIdRef.current = sessionId;
-    setMessages([]);
     bufferRef.current = '';
+    streamingIdRef.current = null;
     if (sessionId) {
+      // 영속 메시지 로드 (user/assistant만 저장됨, system 메시지는 transient)
+      void window.api.messages.list(sessionId).then((dbMsgs) => {
+        // race: 다른 sessionId로 이미 전환됐다면 무시
+        if (sessionIdRef.current !== sessionId) return;
+        setMessages(
+          dbMsgs.map((m) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            timestamp: m.createdAt
+          }))
+        );
+      });
       window.api.claude.status(sessionId).then(({ alive: a }) => setAlive(a));
     } else {
+      setMessages([]);
       setAlive(false);
     }
   }, [sessionId]);
@@ -136,7 +164,9 @@ export default function ChatPanel(): JSX.Element {
       const res = await window.api.claude.start(sessionId, active.id);
       if (res.ok) {
         setAlive(true);
-        setMessages([
+        // 기존 영속 메시지는 보존하고 시스템 메시지는 append (overwrite하지 않음)
+        setMessages((prev) => [
+          ...prev,
           {
             id: `sys-${uniqueId()}`,
             role: 'system',
@@ -174,7 +204,7 @@ export default function ChatPanel(): JSX.Element {
   }, [sessionId]);
 
   const handleSend = useCallback(async () => {
-    if (!input.trim() || !sessionId || !alive || waiting) return;
+    if (!input.trim() || !sessionId || !alive || waiting || !active) return;
     const text = input.trim();
     setInput('');
     bufferRef.current = '';
@@ -187,8 +217,11 @@ export default function ChatPanel(): JSX.Element {
       { id: `user-${uniqueId()}`, role: 'user', content: text, timestamp: Date.now() }
     ]);
 
+    // Phase 18: 사용자 메시지를 즉시 영속화 (응답 실패해도 보존)
+    void window.api.messages.append(sessionId, active.id, 'user', text);
+
     await window.api.claude.send(sessionId, text);
-  }, [input, sessionId, alive, waiting]);
+  }, [input, sessionId, alive, waiting, active]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.key === 'Enter' && !e.shiftKey) {

@@ -296,34 +296,34 @@ export default function WebViewerView(): JSX.Element {
         }
       >
         {url !== 'about:blank' ? (
-          wrapperSize.w > 0 && (
-            // 1:1 + designWidth>wrapper일 때 wrapper의 가로 스크롤이 작동하려면 inner div가
-            // 실제 designWidth만큼 폭을 점유해야 함.
-            <div
+          // 1:1 + designWidth>wrapper일 때 wrapper의 가로 스크롤이 작동하려면 inner div가
+          // 실제 designWidth만큼 폭을 점유해야 함.
+          // ResizeObserver 측정 전에는 height='100%'로 fallback (빈 화면 방지)
+          <div
+            style={{
+              width: needsHScroll ? `${designWidth}px` : '100%',
+              height: '100%',
+              position: 'relative'
+            }}
+          >
+            <webview
+              ref={webviewCallbackRef}
+              src={url}
               style={{
-                width: needsHScroll ? `${designWidth}px` : '100%',
-                height: '100%',
-                position: 'relative'
+                background: 'white',
+                position: 'absolute',
+                top: 0,
+                left: `${leftOffset}px`,
+                width: `${innerWidth}px`,
+                height:
+                  scale < 1 && wrapperSize.h > 0 ? `${innerHeight}px` : '100%',
+                transform: scale < 1 ? `scale(${scale})` : 'none',
+                transformOrigin: '0 0'
               }}
-            >
-              <webview
-                ref={webviewCallbackRef}
-                src={url}
-                style={{
-                  background: 'white',
-                  position: 'absolute',
-                  top: 0,
-                  left: `${leftOffset}px`,
-                  width: `${innerWidth}px`,
-                  height: `${innerHeight}px`,
-                  transform: scale < 1 ? `scale(${scale})` : 'none',
-                  transformOrigin: '0 0'
-                }}
-                // @ts-ignore - webview attribute
-                allowpopups="true"
-              />
-            </div>
-          )
+              // @ts-ignore - webview attribute
+              allowpopups="true"
+            />
+          </div>
         ) : (
           <div className="flex items-center justify-center h-full panel-empty">
             <div className="text-center space-y-2">

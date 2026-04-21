@@ -8,7 +8,9 @@ import { registerProjectHandlers } from '@main/ipc/projectHandlers';
 import { registerConnectionHandlers } from '@main/ipc/connectionHandlers';
 import { registerClaudeHandlers, closeAllSessions } from '@main/claude/bridge';
 import { QueryHistoryRepo } from '@main/db/repos/queryHistoryRepo';
+import { SessionRepo } from '@main/db/repos/sessionRepo';
 import { registerDbViewerHandlers, closeAllDrivers } from '@main/ipc/dbViewerHandlers';
+import { registerMessageHandlers } from '@main/ipc/messageHandlers';
 import { registerSafetyHandlers } from '@main/ipc/safetyHandlers';
 import { registerSafetyGateHandlers } from '@main/safety/safetyGate';
 import { registerWebStateHandlers } from '@main/web/webState';
@@ -68,6 +70,7 @@ function setupDatabase(
   const projectRepo = new ProjectRepo(db);
   const connRepo = new ConnectionRepo(db);
   const historyRepo = new QueryHistoryRepo(db);
+  const sessionRepo = new SessionRepo(db);
   registerProjectHandlers(projectRepo);
   registerConnectionHandlers(connRepo, projectRepo);
   registerDbViewerHandlers(connRepo, historyRepo, getMainWindow);
@@ -75,6 +78,7 @@ function setupDatabase(
   registerSafetyGateHandlers();
   registerWebStateHandlers();
   registerGitHandlers(projectRepo);
+  registerMessageHandlers(sessionRepo);
   return { projectRepo, connRepo };
 }
 
