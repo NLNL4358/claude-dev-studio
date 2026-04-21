@@ -10,6 +10,15 @@ export default defineConfig({
         '@main': resolve('src/main'),
         '@shared': resolve('src/shared')
       }
+    },
+    build: {
+      rollupOptions: {
+        // 별도 entry: claude-dev-studio MCP 서버 (UtilityProcess.fork 대상)
+        input: {
+          index: resolve('src/main/index.ts'),
+          'mcp-server': resolve('src/main/mcp-server/server.ts')
+        }
+      }
     }
   },
   preload: {

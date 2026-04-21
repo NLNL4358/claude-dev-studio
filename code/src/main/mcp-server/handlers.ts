@@ -1,0 +1,175 @@
+/**
+ * claude-dev-studio MCP 서버의 도구 핸들러 구현체.
+ *
+ * MCP 서버(stdio child)가 도구 호출을 받으면 parentPort로 ToolRequest 전송 →
+ * runner.ts가 이 핸들러 맵에서 함수 찾아 실행 → ToolResponse 반환.
+ *
+ * 활성 프로젝트는 module-level state로 보관 (claude:start 시점에 갱신).
+ * Phase 22에서 uiStore IPC로 정확히 동기화 예정.
+ */
+
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import type { ProjectRepo } from '@main/db/repos/projectRepo';
+import type { ConnectionRepo } from '@main/db/repos/connectionRepo';
+import { createDriver } from '@main/drivers/factory';
+import { getPassword } from '@main/security/credentials';
+import * as git from '@main/git/gitService';
+import { registerToolHandler } from './runner';
+
+let activeProjectId: string | null = null;
+
+export function setActiveProject(projectId: string | null): void {
+  activeProjectId = projectId;
+}
+
+export function getActiveProjectId(): string | null {
+  return activeProjectId;
+}
+
+interface RegisterDeps {
+  projectRepo: ProjectRepo;
+  connRepo: ConnectionRepo;
+}
+
+export function registerMcpToolHandlers(deps: RegisterDeps): void {
+  const { projectRepo, connRepo } = deps;
+
+  // ── app.* ──
+  registerToolHandler('app.get_state', async () => {
+    const project = activeProjectId ? projectRepo.findById(activeProjectId) : null;
+    return {
+      activeProjectId,
+      activeProject: project,
+      // activeTab/selectedFile 등은 Phase 22에서 uiStore와 통합 후 채움
+      activeTab: null
+    };
+  });
+
+  registerToolHandler('app.list_projects', async () => projectRepo.list());
+
+  registerToolHandler('app.set_active_tab', async (input) => {
+    // Phase 22에서 uiStore IPC로 실제 탭 전환 트리거. 현재는 stub.
+    void input;
+    return { ok: true, note: 'Phase 22에서 활성화 예정 (현재 stub)' };
+  });
+
+  // ── db.* ──
+  registerToolHandler('db.list_connections', async () => {
+    if (!activeProjectId) return [];
+    return connRepo.listByProject(activeProjectId);
+  });
+
+  registerToolHandler('db.list_tables', async (input) => {
+    const alias = String(input.alias);
+    if (!activeProjectId) throw new Error('활성 프로젝트가 없습니다.');
+    const connections = connRepo.listByProject(activeProjectId);
+    const conn = connections.find((c) => c.alias === alias);
+    if (!conn) throw new Error(`DB 연결을 찾을 수 없습니다: ${alias}`);
+    const password = await getPassword(conn.id);
+    if (!password) throw new Error('DB 비밀번호가 keytar에 없습니다.');
+    const driver = createDriver(conn.dbType);
+    try {
+      await driver.connect({
+        host: conn.host,
+        port: conn.port,
+        user: conn.username,
+        password,
+        database: conn.databaseName
+      });
+      return await driver.getTables();
+    } finally {
+      await driver.close().catch(() => undefined);
+    }
+  });
+
+  registerToolHandler('db.get_columns', async (input) => {
+    const alias = String(input.alias);
+    const table = String(input.table);
+    if (!activeProjectId) throw new Error('활성 프로젝트가 없습니다.');
+    const connections = connRepo.listByProject(activeProjectId);
+    const conn = connections.find((c) => c.alias === alias);
+    if (!conn) throw new Error(`DB 연결을 찾을 수 없습니다: ${alias}`);
+    const password = await getPassword(conn.id);
+    if (!password) throw new Error('DB 비밀번호가 keytar에 없습니다.');
+    const driver = createDriver(conn.dbType);
+    try {
+      await driver.connect({
+        host: conn.host,
+        port: conn.port,
+        user: conn.username,
+        password,
+        database: conn.databaseName
+      });
+      return await driver.getColumns(table);
+    } finally {
+      await driver.close().catch(() => undefined);
+    }
+  });
+
+  registerToolHandler('db.execute_query', async (input) => {
+    const alias = String(input.alias);
+    const sql = String(input.sql);
+    // Phase 24에서 safety 자동 통과 + 사용자 확인 추가 예정
+    if (!activeProjectId) throw new Error('활성 프로젝트가 없습니다.');
+    const connections = connRepo.listByProject(activeProjectId);
+    const conn = connections.find((c) => c.alias === alias);
+    if (!conn) throw new Error(`DB 연결을 찾을 수 없습니다: ${alias}`);
+    const password = await getPassword(conn.id);
+    if (!password) throw new Error('DB 비밀번호가 keytar에 없습니다.');
+    const driver = createDriver(conn.dbType);
+    try {
+      await driver.connect({
+        host: conn.host,
+        port: conn.port,
+        user: conn.username,
+        password,
+        database: conn.databaseName
+      });
+      return await driver.query(sql);
+    } finally {
+      await driver.close().catch(() => undefined);
+    }
+  });
+
+  // ── git.* ──
+  registerToolHandler('git.get_changed_files', async (input) => {
+    const cwd = pickCwd(projectRepo);
+    if (!cwd) return [];
+    const ref = input.ref ? String(input.ref) : undefined;
+    return git.diffStatus(cwd, ref);
+  });
+
+  registerToolHandler('git.get_file_diff', async (input) => {
+    const cwd = pickCwd(projectRepo);
+    if (!cwd) throw new Error('코드 경로가 설정되지 않았습니다.');
+    const filePath = String(input.filePath);
+    const ref = input.ref ? String(input.ref) : undefined;
+    return git.diffFile(cwd, filePath, ref);
+  });
+
+  // ── code.* ──
+  registerToolHandler('code.read_file', async (input) => {
+    const cwd = pickCwd(projectRepo);
+    if (!cwd) throw new Error('코드 경로가 설정되지 않았습니다.');
+    const filePath = String(input.filePath);
+    return git.readWorkingFile(cwd, filePath);
+  });
+
+  registerToolHandler('code.list_files', async () => {
+    const cwd = pickCwd(projectRepo);
+    if (!cwd) return [];
+    return git.listAllFiles(cwd);
+  });
+}
+
+function pickCwd(projectRepo: ProjectRepo): string | null {
+  if (!activeProjectId) return null;
+  const p = projectRepo.findById(activeProjectId);
+  if (!p) return null;
+  const cwd = p.codePathBackend ?? p.codePathFrontend ?? null;
+  if (cwd && existsSync(cwd)) return cwd;
+  return cwd;
+}
+
+void join;

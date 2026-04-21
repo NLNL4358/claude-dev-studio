@@ -128,9 +128,17 @@ export function generateMcpJson(entries: EnvEntry[]): McpJsonStructure {
 
 // ── 파일 쓰기 ──
 
+/** 본 앱 자체 MCP 서버 entry (claude-dev-studio MCP 서버가 항상 등록되도록) */
+export interface SelfMcpEntry {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
 export function writeConfigFiles(
   targetDir: string,
-  entries: EnvEntry[]
+  entries: EnvEntry[],
+  selfMcp?: SelfMcpEntry
 ): { envPath: string; mcpPath: string } {
   const envPath = join(targetDir, '.env');
   const mcpPath = join(targetDir, '.mcp.json');
@@ -156,9 +164,19 @@ export function writeConfigFiles(
 
   const generated = generateMcpJson(entries);
 
-  // claude-dev-studio가 관리하는 prefix만 덮어씀
+  // claude-dev-studio MCP 서버 자동 등록 (FR-12.1)
+  const selfMcpEntry: McpJsonStructure['mcpServers'] = selfMcp
+    ? {
+        'claude-dev-studio': {
+          command: selfMcp.command,
+          args: selfMcp.args,
+          env: selfMcp.env
+        }
+      }
+    : {};
+
   const merged: McpJsonStructure = {
-    mcpServers: { ...existing.mcpServers, ...generated.mcpServers }
+    mcpServers: { ...existing.mcpServers, ...generated.mcpServers, ...selfMcpEntry }
   };
   writeFileSync(mcpPath, JSON.stringify(merged, null, 2), 'utf-8');
 

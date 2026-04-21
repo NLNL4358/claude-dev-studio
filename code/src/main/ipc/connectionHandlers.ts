@@ -4,6 +4,7 @@ import { ProjectRepo } from '@main/db/repos/projectRepo';
 import { savePassword, getPassword, deletePassword } from '@main/security/credentials';
 import { createDriver } from '@main/drivers/factory';
 import { writeConfigFiles, type EnvEntry } from '@main/mcp/configWriter';
+import { getMcpServerEntry } from '@main/mcp-server/runner';
 import { invalidateDriverCache } from '@main/ipc/dbViewerHandlers';
 import type { DbType, DbConnectionCreateInput, DbConnectionUpdateInput } from '@shared/types';
 
@@ -146,7 +147,6 @@ async function regenerateConfigs(
     }
   }
 
-  if (entries.length > 0) {
-    writeConfigFiles(targetDir, entries);
-  }
+  // 항상 자체 MCP 서버 등록 (DB 연결 없어도 본 앱 도구는 사용 가능)
+  writeConfigFiles(targetDir, entries, getMcpServerEntry());
 }

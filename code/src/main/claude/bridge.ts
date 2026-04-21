@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { ClaudeSession } from './session';
 import { buildAddDirs, buildSystemPrompt, pickPrimaryCwd } from './contextBuilder';
 import { writeTempPromptFile, cleanupTempFile } from '@main/utils/tempFile';
+import { setActiveProject } from '@main/mcp-server/handlers';
 import type { ProjectRepo } from '@main/db/repos/projectRepo';
 import type { ConnectionRepo } from '@main/db/repos/connectionRepo';
 
@@ -49,6 +50,9 @@ export function registerClaudeHandlers(
       console.log('[claude:start] codePathFrontend:', project.codePathFrontend);
       console.log('[claude:start] resolved cwd:', cwd);
 
+      // MCP 서버 도구 핸들러가 활성 프로젝트를 알 수 있게 설정 (Phase 21)
+      setActiveProject(projectId);
+
       const connections = connRepo.listByProject(projectId);
       const addDirs = buildAddDirs(project, cwd);
       const promptText = buildSystemPrompt(project, connections);
@@ -72,8 +76,9 @@ export function registerClaudeHandlers(
         addDirs,
         appendSystemPromptFile: promptFile,
         mcpConfigPaths,
-        // -p 모드에서 MCP 도구 권한 자동 승인 (interactive 승인 못 받음)
-        permissionMode: 'acceptEdits',
+        // -p 모드는 interactive 권한 승인 못 받음 → MCP 도구를 자동 승인하도록 bypass.
+        // 본 앱 자체 safety classifier가 critical/high 쿼리는 별도 차단함 (Phase 24).
+        permissionMode: 'bypassPermissions',
         // 매 메시지마다 새 세션 (-c 안 씀) — 시스템 프롬프트 일관 적용 보장
         continuePrevious: false
       });

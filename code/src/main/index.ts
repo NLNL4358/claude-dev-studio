@@ -13,6 +13,8 @@ import { registerSafetyHandlers } from '@main/ipc/safetyHandlers';
 import { registerGitHandlers } from '@main/ipc/gitHandlers';
 import { registerClaudeAuthHandlers } from '@main/ipc/claudeAuthHandlers';
 import { setupPath } from '@main/utils/setupPath';
+import { startMcpServer, stopMcpServer } from '@main/mcp-server/runner';
+import { registerMcpToolHandlers } from '@main/mcp-server/handlers';
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -85,6 +87,10 @@ app.whenReady().then(async () => {
   // DB 초기화 + 도메인 IPC 등록
   const { projectRepo, connRepo } = setupDatabase();
 
+  // claude-dev-studio MCP 서버 시작 (FR-12)
+  registerMcpToolHandlers({ projectRepo, connRepo });
+  startMcpServer();
+
   const win = createWindow();
   if (win) {
     registerClaudeHandlers(win, projectRepo, connRepo);
@@ -105,6 +111,7 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   closeAllSessions();
   closeAllDrivers();
+  stopMcpServer();
   closeDatabase();
   if (process.platform !== 'darwin') {
     app.quit();

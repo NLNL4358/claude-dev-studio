@@ -96,11 +96,16 @@ function ExplorerPane({ connId }: { connId: string }): JSX.Element {
   const [tables, setTables] = useState<{ name: string }[]>([]);
   const [tablesLoading, setTablesLoading] = useState(false);
   const [tablesError, setTablesError] = useState<string | null>(null);
+  const [tableFilter, setTableFilter] = useState('');
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [columns, setColumns] = useState<{ name: string; type: string; nullable: boolean; isPrimaryKey: boolean }[]>([]);
   const [sql, setSql] = useState('');
   const [result, setResult] = useState<{ rows: Record<string, unknown>[]; fields: string[]; executionTimeMs: number; error?: string } | null>(null);
   const [running, setRunning] = useState(false);
+
+  const visibleTables = tableFilter.trim()
+    ? tables.filter((t) => t.name.toLowerCase().includes(tableFilter.toLowerCase()))
+    : tables;
 
   useEffect(() => {
     setTablesLoading(true);
@@ -135,9 +140,27 @@ function ExplorerPane({ connId }: { connId: string }): JSX.Element {
   return (
     <div className="flex h-full">
       {/* 왼쪽: 테이블 트리 */}
-      <div className="w-48 border-r border-white/5 overflow-y-auto p-2 space-y-0.5">
-        <div className="text-[10px] uppercase text-app-text-muted mb-2 px-1">테이블</div>
-        {tables.map((t) => (
+      <div className="w-56 border-r border-white/5 flex flex-col">
+        <div className="px-2 pt-2 pb-1 flex items-center justify-between">
+          <div className="text-[10px] uppercase text-app-text-muted">
+            테이블 {tables.length > 0 && (
+              <span className="text-app-text-muted/70">
+                ({visibleTables.length}{tableFilter && `/${tables.length}`})
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="px-2 pb-1">
+          <input
+            type="text"
+            value={tableFilter}
+            onChange={(e) => setTableFilter(e.target.value)}
+            placeholder="검색 (예: scho)"
+            className="w-full bg-app-bg-tertiary text-xs border border-white/5 rounded px-2 py-1 placeholder:text-app-text-muted focus:outline-none focus:border-app-accent/50"
+          />
+        </div>
+        <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
+        {visibleTables.map((t) => (
           <button
             key={t.name}
             type="button"
@@ -168,6 +191,12 @@ function ExplorerPane({ connId }: { connId: string }): JSX.Element {
         {!tablesLoading && !tablesError && tables.length === 0 && (
           <div className="text-[10px] text-app-text-muted px-1">테이블이 없습니다.</div>
         )}
+        {!tablesLoading && !tablesError && tables.length > 0 && visibleTables.length === 0 && (
+          <div className="text-[10px] text-app-text-muted px-1">
+            "{tableFilter}" 일치 없음
+          </div>
+        )}
+        </div>
       </div>
 
       {/* 오른쪽: 구조 + 쿼리 + 결과 */}
