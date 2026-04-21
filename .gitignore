@@ -70,3 +70,6 @@ logs/
 *.bak
 tmp/
 temp/
+
+# Office lock files
+~$*
