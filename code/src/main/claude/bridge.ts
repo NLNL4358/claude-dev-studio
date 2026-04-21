@@ -5,6 +5,9 @@ import { ClaudeSession } from './session';
 import { buildAddDirs, buildSystemPrompt, pickPrimaryCwd } from './contextBuilder';
 import { writeTempPromptFile, cleanupTempFile } from '@main/utils/tempFile';
 import { setActiveProject } from '@main/mcp-server/handlers';
+import { getMcpServerEntry } from '@main/mcp-server/runner';
+import { writeConfigFiles, type EnvEntry } from '@main/mcp/configWriter';
+import { getPassword } from '@main/security/credentials';
 import type { ProjectRepo } from '@main/db/repos/projectRepo';
 import type { ConnectionRepo } from '@main/db/repos/connectionRepo';
 
@@ -52,6 +55,23 @@ export function registerClaudeHandlers(
 
       // MCP 서버 도구 핸들러가 활성 프로젝트를 알 수 있게 설정 (Phase 21)
       setActiveProject(projectId);
+
+      // 매 세션 시작 시 .mcp.json 재생성 (HTTP 브리지 PORT/TOKEN이 매번 다름)
+      try {
+        const targetDir = project.codePathBackend ?? project.codePathFrontend;
+        if (targetDir) {
+          const conns = connRepo.listByProject(projectId);
+          const entries: EnvEntry[] = [];
+          for (const c of conns) {
+            const pwd = await getPassword(c.id);
+            if (pwd) entries.push({ connection: c, password: pwd });
+          }
+          writeConfigFiles(targetDir, entries, getMcpServerEntry());
+          console.log('[claude:start] .mcp.json 재생성 완료:', targetDir);
+        }
+      } catch (err) {
+        console.error('[claude:start] .mcp.json 재생성 실패:', err);
+      }
 
       const connections = connRepo.listByProject(projectId);
       const addDirs = buildAddDirs(project, cwd);
@@ -101,6 +121,10 @@ export function registerClaudeHandlers(
       session.on('exit', (code: number | null) => {
         sessions.delete(sessionId);
         safeSend('claude:exit', sessionId, code);
+      });
+
+      session.on('usage', (u) => {
+        safeSend('claude:usage', sessionId, u);
       });
 
       session.start();

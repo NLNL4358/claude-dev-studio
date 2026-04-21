@@ -20,6 +20,8 @@ export interface ClaudeSessionEvents {
   data: (text: string) => void;
   error: (err: Error) => void;
   exit: (code: number | null) => void;
+  /** 한 응답 완료 시점에 사용량 보고 (stream-json result 메시지 기반) */
+  usage: (u: { input: number; output: number; totalInput: number; totalOutput: number }) => void;
 }
 
 export interface ClaudeSessionOptions {
@@ -46,6 +48,11 @@ export class ClaudeSession extends EventEmitter {
   private _alive = false;
   /** 첫 메시지 여부 — false가 되면 -c (--continue) 옵션 추가 */
   private firstMessage = true;
+  /** 누적 토큰 사용량 (세션 lifetime) */
+  private totalInput = 0;
+  private totalOutput = 0;
+  /** stream-json 라인 누적 버퍼 (개행 단위 파싱) */
+  private jsonBuf = '';
 
   constructor(
     private readonly cwd: string,
@@ -83,7 +90,7 @@ export class ClaudeSession extends EventEmitter {
       return;
     }
 
-    const args = ['-p'];
+    const args = ['-p', '--output-format=stream-json', '--verbose'];
     // -c (--continue): 첫 메시지에도 옵션 켜져 있으면 사용 (앱 재시작 시 이어가기)
     if (this.options.continuePrevious || !this.firstMessage) {
       args.push('-c');
@@ -130,12 +137,13 @@ export class ClaudeSession extends EventEmitter {
     this.currentProc = proc;
 
     proc.stdout?.on('data', (chunk: Buffer) => {
-      this.emit('data', chunk.toString('utf-8'));
+      this.processJsonChunk(chunk.toString('utf-8'));
     });
 
     proc.stderr?.on('data', (chunk: Buffer) => {
-      // stderr는 경고/디버그성. 그대로 화면에 표시 (디버깅 도움)
-      this.emit('data', chunk.toString('utf-8'));
+      // stderr는 경고/디버그성. 화면 표시 X (stream-json 모드에서는 stdout만 사용자에게).
+      // 디버그 필요하면 여기 console.error 추가 가능.
+      console.error('[claude stderr]', chunk.toString('utf-8'));
     });
 
     proc.on('error', (err) => {
@@ -152,6 +160,65 @@ export class ClaudeSession extends EventEmitter {
       }
       // 'exit' 이벤트는 더 이상 발행하지 않음 (UI에서 매번 "세션 종료"로 보이지 않게)
     });
+  }
+
+  /**
+   * stream-json stdout chunk를 라인 단위로 파싱하여
+   * - assistant 텍스트 chunk → emit('data', text)
+   * - result 메시지의 usage → emit('usage', ...)
+   */
+  private processJsonChunk(chunk: string): void {
+    this.jsonBuf += chunk;
+    let idx: number;
+    while ((idx = this.jsonBuf.indexOf('\n')) >= 0) {
+      const line = this.jsonBuf.slice(0, idx).trim();
+      this.jsonBuf = this.jsonBuf.slice(idx + 1);
+      if (!line) continue;
+      try {
+        const msg = JSON.parse(line) as Record<string, unknown>;
+        this.handleStreamMessage(msg);
+      } catch {
+        // JSON 파싱 실패 — 그대로 표시 (예: 비-JSON 디버그 라인)
+        this.emit('data', line + '\n');
+      }
+    }
+  }
+
+  private handleStreamMessage(msg: Record<string, unknown>): void {
+    const type = msg.type as string | undefined;
+
+    // assistant 메시지: content blocks의 text 추출
+    if (type === 'assistant') {
+      const message = msg.message as { content?: unknown[] } | undefined;
+      const content = message?.content;
+      if (Array.isArray(content)) {
+        for (const block of content) {
+          const b = block as { type?: string; text?: string };
+          if (b.type === 'text' && typeof b.text === 'string') {
+            this.emit('data', b.text);
+          }
+        }
+      }
+      return;
+    }
+
+    // result 메시지: usage 정보 + 마지막 응답 종료
+    if (type === 'result') {
+      const usage = msg.usage as { input_tokens?: number; output_tokens?: number } | undefined;
+      const input = usage?.input_tokens ?? 0;
+      const output = usage?.output_tokens ?? 0;
+      this.totalInput += input;
+      this.totalOutput += output;
+      this.emit('usage', {
+        input,
+        output,
+        totalInput: this.totalInput,
+        totalOutput: this.totalOutput
+      });
+      return;
+    }
+
+    // system init / 기타 — 무시
   }
 
   /**

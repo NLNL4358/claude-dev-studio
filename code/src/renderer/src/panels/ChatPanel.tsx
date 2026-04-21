@@ -22,12 +22,24 @@ function uniqueId(): string {
   return `${Date.now()}-${_seq}`;
 }
 
+/** 토큰 수 포맷: 1234 → 1.2K, 1234567 → 1.2M */
+function formatTokens(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) {
+    const k = n / 1000;
+    return k < 10 ? `${k.toFixed(2)}K` : k < 100 ? `${k.toFixed(1)}K` : `${Math.round(k)}K`;
+  }
+  const m = n / 1_000_000;
+  return m < 10 ? `${m.toFixed(2)}M` : `${m.toFixed(1)}M`;
+}
+
 export default function ChatPanel(): JSX.Element {
   const active = useProjectStore(selectActiveProject);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [alive, setAlive] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  const [usage, setUsage] = useState<{ totalInput: number; totalOutput: number; lastInput: number; lastOutput: number } | null>(null);
   const bufferRef = useRef('');
   const sessionIdRef = useRef<string | null>(null);
   const streamingIdRef = useRef<string | null>(null);
@@ -71,6 +83,17 @@ export default function ChatPanel(): JSX.Element {
           timestamp: Date.now()
         }
       ]);
+    });
+
+    window.api.claude.onUsage((sid, u) => {
+      if (sid !== sessionIdRef.current) return;
+      setUsage({
+        totalInput: u.totalInput,
+        totalOutput: u.totalOutput,
+        lastInput: u.input,
+        lastOutput: u.output
+      });
+      setWaiting(false);
     });
 
     window.api.claude.onError((sid, error) => {
@@ -222,10 +245,16 @@ export default function ChatPanel(): JSX.Element {
 
       {/* 입력 영역 (상단 로딩 인디케이터 + 텍스트영역) */}
       <div className="border-t border-white/5">
-        {waiting && (
+        {(waiting || usage) && (
           <div className="px-3 py-1.5 border-b border-white/5 text-[10px] text-app-text-muted flex items-center gap-1.5 bg-app-accent/5">
-            <Loader2 size={10} className="animate-spin text-app-accent" />
-            Claude 응답 중...
+            {waiting && <Loader2 size={10} className="animate-spin text-app-accent" />}
+            {waiting && <span>Claude 응답 중...</span>}
+            {usage && (
+              <span className="ml-auto font-mono">
+                {waiting && '· '}
+                마지막 in/out: {formatTokens(usage.lastInput)}/{formatTokens(usage.lastOutput)} · 누적 in/out: {formatTokens(usage.totalInput)}/{formatTokens(usage.totalOutput)}
+              </span>
+            )}
           </div>
         )}
         <div className="p-3">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { Info, Database, Globe, Server, GitCompare, Plus, type LucideIcon } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import ProjectInfoView from '@renderer/workspaces/ProjectInfoView';
@@ -6,14 +6,14 @@ import WebViewerView from '@renderer/workspaces/WebViewerView';
 import DbViewerView from '@renderer/workspaces/DbViewerView';
 import McpDashboardView from '@renderer/workspaces/McpDashboardView';
 import CodeChangesView from '@renderer/workspaces/CodeChangesView';
+import { useUiStore, type TabKey } from '@renderer/stores/uiStore';
 
 /**
  * 중앙 작업 영역 패널 (03-UI_설계.md §3)
- * 탭 전환 구조. Phase 4는 정적 플레이스홀더만.
- * Phase 6/7/8/10에서 각 뷰 실제 구현.
+ *
+ * Phase 22: useState → uiStore. main(또는 MCP 서버)이 IPC 'ui:tab-changed' 이벤트로
+ * 외부에서 탭 전환을 트리거할 수 있다 (FR-12.2, 12.8).
  */
-
-type TabKey = 'info' | 'db' | 'web' | 'mcp' | 'changes';
 
 interface Tab {
   key: TabKey;
@@ -29,8 +29,20 @@ const tabs: Tab[] = [
   { key: 'changes', label: '변경사항', icon: GitCompare }
 ];
 
+const VALID_KEYS = new Set<TabKey>(['info', 'db', 'web', 'mcp', 'changes']);
+
 export default function WorkspacePanel(): JSX.Element {
-  const [active, setActive] = useState<TabKey>('info');
+  const active = useUiStore((s) => s.activeTab);
+  const setActive = useUiStore((s) => s.setActiveTab);
+
+  // main → renderer 탭 전환 이벤트 구독 (한 번만)
+  useEffect(() => {
+    window.api.ui.onTabChanged((key: string) => {
+      if (VALID_KEYS.has(key as TabKey)) {
+        setActive(key as TabKey, 'external');
+      }
+    });
+  }, [setActive]);
 
   return (
     <section className="flex h-full flex-col bg-app-bg-primary">
@@ -43,7 +55,7 @@ export default function WorkspacePanel(): JSX.Element {
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActive(tab.key)}
+              onClick={() => setActive(tab.key, 'user')}
               className={cn(
                 'tab-button flex items-center gap-1.5 relative',
                 isActive && 'tab-button-active'
@@ -82,4 +94,3 @@ export default function WorkspacePanel(): JSX.Element {
     </section>
   );
 }
-

@@ -59,6 +59,15 @@ const api = {
       ipcRenderer.removeAllListeners('claude:exit');
       ipcRenderer.on('claude:exit', (_e, sessionId, code) => callback(sessionId, code));
     },
+    onUsage: (
+      callback: (
+        sessionId: string,
+        usage: { input: number; output: number; totalInput: number; totalOutput: number }
+      ) => void
+    ): void => {
+      ipcRenderer.removeAllListeners('claude:usage');
+      ipcRenderer.on('claude:usage', (_e, sessionId, usage) => callback(sessionId, usage));
+    },
     // Phase 16: 진단 / 설치
     getStatus: (): Promise<ClaudeStatusInfo> => ipcRenderer.invoke('claude:getStatus'),
     getCachedStatus: (): Promise<ClaudeStatusInfo | null> =>
@@ -111,6 +120,25 @@ const api = {
       blocked: boolean;
       reason?: string;
     }> => ipcRenderer.invoke('safety:check-readonly', connId, sql)
+  },
+  ui: {
+    /** main에서 탭 변경 이벤트 수신 (Claude의 app.set_active_tab 호출 결과 등) */
+    onTabChanged: (cb: (key: string) => void): void => {
+      ipcRenderer.removeAllListeners('ui:tab-changed');
+      ipcRenderer.on('ui:tab-changed', (_e, key: string) => cb(key));
+    },
+    /** Claude가 실행한 DB 쿼리를 DB 뷰어에 자동 반영 */
+    onClaudeQuery: (
+      cb: (payload: {
+        connectionAlias: string;
+        connectionId: string;
+        sql: string;
+        result: { rows: Record<string, unknown>[]; fields: string[]; executionTimeMs: number };
+      }) => void
+    ): void => {
+      ipcRenderer.removeAllListeners('db:claude-query');
+      ipcRenderer.on('db:claude-query', (_e, payload) => cb(payload));
+    }
   },
   git: {
     repoInfo: (projectId: string): Promise<GitRepoInfo> =>

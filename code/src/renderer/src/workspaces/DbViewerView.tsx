@@ -12,6 +12,18 @@ import type { DbConnection, QueryHistoryEntry } from '@shared/types';
 
 type SubTab = 'explorer' | 'history';
 
+/** Claude가 실행한 쿼리/결과를 ExplorerPane에 전달하기 위한 임시 store (간단 모듈 변수 + 리스너) */
+type ClaudeQueryEvent = {
+  connectionId: string;
+  sql: string;
+  result: { rows: Record<string, unknown>[]; fields: string[]; executionTimeMs: number };
+};
+const claudeQueryListeners = new Set<(e: ClaudeQueryEvent) => void>();
+function onClaudeQueryEvent(cb: (e: ClaudeQueryEvent) => void): () => void {
+  claudeQueryListeners.add(cb);
+  return () => claudeQueryListeners.delete(cb);
+}
+
 export default function DbViewerView(): JSX.Element {
   const active = useProjectStore(selectActiveProject);
   const [connections, setConnections] = useState<DbConnection[]>([]);
@@ -25,6 +37,24 @@ export default function DbViewerView(): JSX.Element {
       setActiveConnId(conns[0]?.id ?? null);
     });
   }, [active?.id]);
+
+  // Claude 쿼리 이벤트 — 해당 연결로 전환 + ExplorerPane으로 전달
+  useEffect(() => {
+    window.api.ui.onClaudeQuery((payload) => {
+      setActiveConnId(payload.connectionId);
+      setSubTab('explorer');
+      // ExplorerPane이 마운트된 후 전달되도록 setTimeout(0)
+      setTimeout(() => {
+        for (const cb of claudeQueryListeners) {
+          cb({
+            connectionId: payload.connectionId,
+            sql: payload.sql,
+            result: payload.result
+          });
+        }
+      }, 0);
+    });
+  }, []);
 
   if (!active) {
     return <div className="panel-empty">프로젝트를 선택하세요.</div>;
@@ -121,6 +151,15 @@ function ExplorerPane({ connId }: { connId: string }): JSX.Element {
         setTablesError(err?.message ?? String(err));
         setTablesLoading(false);
       });
+  }, [connId]);
+
+  // Claude가 실행한 쿼리 → SQL 에디터 + 결과 패널에 자동 반영
+  useEffect(() => {
+    return onClaudeQueryEvent((e) => {
+      if (e.connectionId !== connId) return;
+      setSql(e.sql);
+      setResult({ ...e.result, error: undefined });
+    });
   }, [connId]);
 
   useEffect(() => {

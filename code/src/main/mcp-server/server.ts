@@ -1,73 +1,52 @@
 /**
  * claude-dev-studio MCP 서버 (FR-12).
  *
- * Electron의 main 프로세스가 UtilityProcess.fork로 이 스크립트를 실행한다.
- * Claude Code CLI는 .mcp.json에 등록된 이 서버를 stdio로 spawn하여 도구 목록을 받는다.
+ * Claude Code CLI가 .mcp.json 보고 직접 spawn한다.
+ * 도구 호출이 들어오면 본 앱 main 프로세스의 HTTP 브리지로 fetch.
  *
- * 통신:
- * - Claude ↔ MCP 서버: stdio JSON-RPC (MCP SDK가 자동 처리)
- * - MCP 서버 ↔ main 프로세스: process.parentPort (UtilityProcess MessageChannel)
- *
- * 이 파일은 main 프로세스 빌드의 별도 entry로 컴파일된다 (electron.vite.config.ts).
+ * 환경변수:
+ * - CDS_BRIDGE_PORT: 본 앱 HTTP 브리지 포트
+ * - CDS_BRIDGE_TOKEN: 인증 토큰 (Header X-Bridge-Token)
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { randomUUID } from 'node:crypto';
-import type { ToolName, ToolRequest, ToolResponse } from './protocol';
+import type { ToolName } from './protocol';
 
-// 매 도구 호출의 응답을 매칭하기 위한 pending 맵
-const pending = new Map<string, (resp: ToolResponse) => void>();
+const BRIDGE_PORT = process.env.CDS_BRIDGE_PORT ?? '0';
+const BRIDGE_TOKEN = process.env.CDS_BRIDGE_TOKEN ?? '';
+const BRIDGE_URL = `http://127.0.0.1:${BRIDGE_PORT}/tool`;
 
-// parentPort: UtilityProcess가 main과 통신하는 MessageChannel
-// (Node.js 환경에서는 process가 process.parentPort를 갖는다)
-declare const process: NodeJS.Process & {
-  parentPort?: {
-    on(event: 'message', listener: (e: { data: unknown }) => void): void;
-    postMessage(value: unknown): void;
-  };
-};
-
-function callMain(tool: ToolName, input: Record<string, unknown>): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    if (!process.parentPort) {
-      reject(new Error('parentPort 없음 — UtilityProcess가 아닌 환경에서 실행됨.'));
-      return;
-    }
-    const id = randomUUID();
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error(`도구 호출 타임아웃 (30s): ${tool}`));
-    }, 30_000);
-    pending.set(id, (resp) => {
-      clearTimeout(timer);
-      if (resp.ok) resolve(resp.result);
-      else reject(new Error(resp.error ?? '알 수 없는 오류'));
-    });
-    const req: ToolRequest = { id, tool, input };
-    process.parentPort.postMessage(req);
-  });
-}
-
-// main → MCP 서버 응답 수신
-process.parentPort?.on('message', (e: { data: unknown }) => {
-  const resp = e.data as ToolResponse;
-  const cb = pending.get(resp.id);
-  if (cb) {
-    pending.delete(resp.id);
-    cb(resp);
+async function callBridge(tool: ToolName, input: Record<string, unknown>): Promise<unknown> {
+  if (!BRIDGE_PORT || BRIDGE_PORT === '0' || !BRIDGE_TOKEN) {
+    throw new Error('CDS_BRIDGE_PORT/TOKEN 환경변수가 설정되지 않았습니다.');
   }
-});
-
-// ── MCP 서버 + 도구 등록 ──
+  const res = await fetch(BRIDGE_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Bridge-Token': BRIDGE_TOKEN
+    },
+    body: JSON.stringify({ tool, input })
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`bridge ${res.status}: ${body || res.statusText}`);
+  }
+  const data = (await res.json()) as { ok?: boolean; result?: unknown; error?: string };
+  if (!data.ok) {
+    throw new Error(data.error ?? '알 수 없는 도구 오류');
+  }
+  return data.result;
+}
 
 const server = new McpServer({
   name: 'claude-dev-studio',
   version: '0.1.0'
 });
 
-// app.* — GUI 상태 / 제어
+// ── app.* ──
 server.registerTool(
   'app_get_state',
   {
@@ -75,7 +54,7 @@ server.registerTool(
     inputSchema: {}
   },
   async () => {
-    const result = await callMain('app.get_state', {});
+    const result = await callBridge('app.get_state', {});
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
@@ -87,7 +66,7 @@ server.registerTool(
     inputSchema: {}
   },
   async () => {
-    const result = await callMain('app.list_projects', {});
+    const result = await callBridge('app.list_projects', {});
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
@@ -101,12 +80,12 @@ server.registerTool(
     }
   },
   async ({ key }) => {
-    const result = await callMain('app.set_active_tab', { key });
+    const result = await callBridge('app.set_active_tab', { key });
     return { content: [{ type: 'text', text: JSON.stringify(result) }] };
   }
 );
 
-// db.* — DB 조회/조작
+// ── db.* ──
 server.registerTool(
   'db_list_connections',
   {
@@ -114,7 +93,7 @@ server.registerTool(
     inputSchema: {}
   },
   async () => {
-    const result = await callMain('db.list_connections', {});
+    const result = await callBridge('db.list_connections', {});
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
@@ -123,12 +102,10 @@ server.registerTool(
   'db_list_tables',
   {
     description: '특정 DB 연결의 테이블 목록 조회',
-    inputSchema: {
-      alias: z.string().describe('DB 연결 별칭')
-    }
+    inputSchema: { alias: z.string().describe('DB 연결 별칭') }
   },
   async ({ alias }) => {
-    const result = await callMain('db.list_tables', { alias });
+    const result = await callBridge('db.list_tables', { alias });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
@@ -143,7 +120,7 @@ server.registerTool(
     }
   },
   async ({ alias, table }) => {
-    const result = await callMain('db.get_columns', { alias, table });
+    const result = await callBridge('db.get_columns', { alias, table });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
@@ -151,7 +128,7 @@ server.registerTool(
 server.registerTool(
   'db_execute_query',
   {
-    description: 'SQL 실행. 안전장치 자동 통과 (critical/high는 사용자 확인 필요).',
+    description: 'SQL 실행. 본 앱이 안전장치로 critical/high 쿼리는 사용자 확인 후 실행 (Phase 24).',
     inputSchema: {
       alias: z.string().describe('DB 연결 별칭'),
       sql: z.string().describe('실행할 SQL'),
@@ -159,22 +136,20 @@ server.registerTool(
     }
   },
   async ({ alias, sql, dryRun }) => {
-    const result = await callMain('db.execute_query', { alias, sql, dryRun });
+    const result = await callBridge('db.execute_query', { alias, sql, dryRun });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
 
-// git.* — 코드 변경
+// ── git.* ──
 server.registerTool(
   'git_get_changed_files',
   {
-    description: '현재 git 변경 파일 목록 (working tree vs HEAD)',
-    inputSchema: {
-      ref: z.string().optional().describe('기준 ref (없으면 working tree)')
-    }
+    description: '현재 git 변경 파일 목록',
+    inputSchema: { ref: z.string().optional() }
   },
   async ({ ref }) => {
-    const result = await callMain('git.get_changed_files', { ref });
+    const result = await callBridge('git.get_changed_files', { ref });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
@@ -189,22 +164,20 @@ server.registerTool(
     }
   },
   async ({ filePath, ref }) => {
-    const result = await callMain('git.get_file_diff', { filePath, ref });
+    const result = await callBridge('git.get_file_diff', { filePath, ref });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
 
-// code.* — 코드 파일 읽기
+// ── code.* ──
 server.registerTool(
   'code_read_file',
   {
     description: '활성 프로젝트의 코드 폴더 안 파일 읽기 (read-only)',
-    inputSchema: {
-      filePath: z.string().describe('파일 경로 (cwd 기준)')
-    }
+    inputSchema: { filePath: z.string().describe('파일 경로 (cwd 기준)') }
   },
   async ({ filePath }) => {
-    const result = await callMain('code.read_file', { filePath });
+    const result = await callBridge('code.read_file', { filePath });
     return { content: [{ type: 'text', text: JSON.stringify(result) }] };
   }
 );
@@ -216,17 +189,15 @@ server.registerTool(
     inputSchema: {}
   },
   async () => {
-    const result = await callMain('code.list_files', {});
+    const result = await callBridge('code.list_files', {});
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
 
-// MCP 서버 시작
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  // 로깅은 stderr (stdout은 JSON-RPC 채널)
-  console.error('[claude-dev-studio MCP] server started');
+  console.error('[claude-dev-studio MCP] server started; bridge=' + BRIDGE_URL);
 }
 
 main().catch((err) => {

@@ -87,11 +87,19 @@ app.whenReady().then(async () => {
   // DB 초기화 + 도메인 IPC 등록
   const { projectRepo, connRepo } = setupDatabase();
 
-  // claude-dev-studio MCP 서버 시작 (FR-12)
-  registerMcpToolHandlers({ projectRepo, connRepo });
-  startMcpServer();
+  // 메인 창 핸들. registerMcpToolHandlers에 lazy 접근 함수로 전달.
+  let mainWinRef: BrowserWindow | null = null;
+
+  // claude-dev-studio MCP HTTP 브리지 시작 + 도구 핸들러 등록 (FR-12)
+  registerMcpToolHandlers({
+    projectRepo,
+    connRepo,
+    getMainWindow: () => mainWinRef
+  });
+  await startMcpServer();
 
   const win = createWindow();
+  mainWinRef = win;
   if (win) {
     registerClaudeHandlers(win, projectRepo, connRepo);
     registerClaudeAuthHandlers(win);
@@ -100,6 +108,7 @@ app.whenReady().then(async () => {
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) {
       const w = createWindow();
+      mainWinRef = w;
       if (w) {
         registerClaudeHandlers(w, projectRepo, connRepo);
         registerClaudeAuthHandlers(w);

@@ -10,12 +10,13 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { BrowserWindow } from 'electron';
 import type { ProjectRepo } from '@main/db/repos/projectRepo';
 import type { ConnectionRepo } from '@main/db/repos/connectionRepo';
 import { createDriver } from '@main/drivers/factory';
 import { getPassword } from '@main/security/credentials';
 import * as git from '@main/git/gitService';
-import { registerToolHandler } from './runner';
+import { registerToolHandler } from './httpBridge';
 
 let activeProjectId: string | null = null;
 
@@ -30,10 +31,12 @@ export function getActiveProjectId(): string | null {
 interface RegisterDeps {
   projectRepo: ProjectRepo;
   connRepo: ConnectionRepo;
+  /** GUI 제어용. mainWindow가 destroy되면 해당 도구는 ok=false 반환 */
+  getMainWindow: () => BrowserWindow | null;
 }
 
 export function registerMcpToolHandlers(deps: RegisterDeps): void {
-  const { projectRepo, connRepo } = deps;
+  const { projectRepo, connRepo, getMainWindow } = deps;
 
   // ── app.* ──
   registerToolHandler('app.get_state', async () => {
@@ -49,9 +52,16 @@ export function registerMcpToolHandlers(deps: RegisterDeps): void {
   registerToolHandler('app.list_projects', async () => projectRepo.list());
 
   registerToolHandler('app.set_active_tab', async (input) => {
-    // Phase 22에서 uiStore IPC로 실제 탭 전환 트리거. 현재는 stub.
-    void input;
-    return { ok: true, note: 'Phase 22에서 활성화 예정 (현재 stub)' };
+    const key = String(input.key ?? '');
+    if (!['info', 'db', 'web', 'mcp', 'changes'].includes(key)) {
+      throw new Error(`알 수 없는 탭: ${key}`);
+    }
+    const win = getMainWindow();
+    if (!win || win.isDestroyed()) {
+      throw new Error('메인 창이 활성화되지 않았습니다.');
+    }
+    win.webContents.send('ui:tab-changed', key);
+    return { ok: true, activeTab: key };
   });
 
   // ── db.* ──
@@ -126,7 +136,19 @@ export function registerMcpToolHandlers(deps: RegisterDeps): void {
         password,
         database: conn.databaseName
       });
-      return await driver.query(sql);
+      const result = await driver.query(sql);
+      // DB 뷰어에 자동 반영 — SQL 에디터 + 결과 표시
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('ui:tab-changed', 'db');
+        win.webContents.send('db:claude-query', {
+          connectionAlias: alias,
+          connectionId: conn.id,
+          sql,
+          result
+        });
+      }
+      return result;
     } finally {
       await driver.close().catch(() => undefined);
     }
