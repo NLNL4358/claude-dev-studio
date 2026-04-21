@@ -18,7 +18,10 @@ export type ToolName =
   | 'git.get_changed_files'
   | 'git.get_file_diff'
   | 'code.read_file'
-  | 'code.list_files';
+  | 'code.list_files'
+  | 'web.get_current_url'
+  | 'web.navigate'
+  | 'web.set_viewport_width';
 
 export interface ToolRequest {
   /** 매 요청 고유 ID (응답 매칭) */

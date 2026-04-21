@@ -11,11 +11,13 @@ import { QueryHistoryRepo } from '@main/db/repos/queryHistoryRepo';
 import { registerDbViewerHandlers, closeAllDrivers } from '@main/ipc/dbViewerHandlers';
 import { registerSafetyHandlers } from '@main/ipc/safetyHandlers';
 import { registerSafetyGateHandlers } from '@main/safety/safetyGate';
+import { registerWebStateHandlers } from '@main/web/webState';
 import { registerGitHandlers } from '@main/ipc/gitHandlers';
 import { registerClaudeAuthHandlers } from '@main/ipc/claudeAuthHandlers';
 import { setupPath } from '@main/utils/setupPath';
 import { startMcpServer, stopMcpServer } from '@main/mcp-server/runner';
 import { registerMcpToolHandlers } from '@main/mcp-server/handlers';
+import { warmupPlaywrightMcp } from '@main/utils/playwrightWarmup';
 
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
@@ -71,6 +73,7 @@ function setupDatabase(
   registerDbViewerHandlers(connRepo, historyRepo, getMainWindow);
   registerSafetyHandlers(connRepo);
   registerSafetyGateHandlers();
+  registerWebStateHandlers();
   registerGitHandlers(projectRepo);
   return { projectRepo, connRepo };
 }
@@ -80,6 +83,9 @@ app.whenReady().then(async () => {
 
   // Electron 앱의 PATH 보강 (npm global bin 등 누락 보완)
   await setupPath();
+
+  // Playwright MCP 패키지 npx 캐시 사전 다운로드 (백그라운드, await X)
+  warmupPlaywrightMcp();
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window);

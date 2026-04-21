@@ -17,6 +17,7 @@ import { createDriver } from '@main/drivers/factory';
 import { getPassword } from '@main/security/credentials';
 import * as git from '@main/git/gitService';
 import { gateSql } from '@main/safety/safetyGate';
+import { getCurrentWebUrl, setCurrentWebUrl } from '@main/web/webState';
 import { registerToolHandler } from './httpBridge';
 
 let activeProjectId: string | null = null;
@@ -46,7 +47,8 @@ export function registerMcpToolHandlers(deps: RegisterDeps): void {
       activeProjectId,
       activeProject: project,
       // activeTab/selectedFile 등은 Phase 22에서 uiStore와 통합 후 채움
-      activeTab: null
+      activeTab: null,
+      activeWebUrl: getCurrentWebUrl()
     };
   });
 
@@ -189,6 +191,37 @@ export function registerMcpToolHandlers(deps: RegisterDeps): void {
     const cwd = pickCwd(projectRepo);
     if (!cwd) return [];
     return git.listAllFiles(cwd);
+  });
+
+  // ── web.* ── (Phase 23 — 본 앱 webview URL 동기화, 상세 inspect는 Playwright MCP에 위임)
+  registerToolHandler('web.get_current_url', async () => {
+    return { url: getCurrentWebUrl() };
+  });
+
+  registerToolHandler('web.navigate', async (input) => {
+    const url = String(input.url ?? '').trim();
+    if (!url) throw new Error('url 인자가 필요합니다.');
+    const win = getMainWindow();
+    if (!win || win.isDestroyed()) {
+      throw new Error('메인 창이 활성화되지 않았습니다.');
+    }
+    win.webContents.send('ui:tab-changed', 'web');
+    win.webContents.send('ui:web-navigate', url);
+    setCurrentWebUrl(url);
+    return { ok: true, url };
+  });
+
+  registerToolHandler('web.set_viewport_width', async (input) => {
+    const raw = Number(input.width);
+    if (!Number.isFinite(raw)) throw new Error('width 인자(숫자)가 필요합니다.');
+    const width = Math.min(1920, Math.max(360, Math.round(raw)));
+    const win = getMainWindow();
+    if (!win || win.isDestroyed()) {
+      throw new Error('메인 창이 활성화되지 않았습니다.');
+    }
+    win.webContents.send('ui:tab-changed', 'web');
+    win.webContents.send('ui:web-viewport-changed', width);
+    return { ok: true, width };
   });
 }
 

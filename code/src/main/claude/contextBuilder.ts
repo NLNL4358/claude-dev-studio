@@ -69,6 +69,18 @@ export function buildSystemPrompt(project: Project, connections: DbConnection[])
   lines.push('- 변경사항: git diff + 파일 단위 롤백 (당신이 친 코드 변경을 사용자가 검토)');
 
   lines.push('');
+  lines.push('## 도구 선택 가이드 (중요 — 응답 속도와 직결)');
+  lines.push('### 본 앱 web 도구 (빠름, 우선 선택)');
+  lines.push('- "웹뷰어 열어줘", "사이트 보여줘" → `web_navigate(url)` 만 호출.');
+  lines.push('- "모바일에선 어떻게 보여?", "태블릿 화면 확인", "헤더 어떻게 보여?" → `web_set_viewport_width(360|414|768|1280|1920)` 호출 후 사용자에게 "본 앱 웹뷰어에서 확인하세요"라고 안내. **Playwright 호출하지 마세요.** 사용자가 직접 화면을 볼 수 있어 더 빠르고 정확합니다.');
+  lines.push('- 권장 폭: 360(모바일S), 414(모바일L), 768(태블릿), 1280(랩톱), 1920(데스크톱).');
+  lines.push('');
+  lines.push('### Playwright MCP (느림, 명시적 요청 시만)');
+  lines.push('- Playwright는 별도 헤드리스 Chromium을 띄우므로 첫 호출에 30초~1분, 이후도 페이지당 5~10초 추가됨.');
+  lines.push('- 다음 키워드가 명시적으로 있을 때만 사용: "DOM 분석", "콘솔 에러 확인", "스크린샷 찍어", "요소 클릭", "자동화 테스트", "JS 실행 결과".');
+  lines.push('- 단순 "어떻게 보여" / "확인해줘" 류는 Playwright가 아니라 위의 web 도구로 처리.');
+  lines.push('- Playwright 호출 시에는 먼저 사용자에게 "Playwright 헤드리스 브라우저 띄우는 중... 30초~1분 소요" 한 줄 안내 후 도구 호출.');
+  lines.push('');
   lines.push('## 응답 가이드');
   lines.push('- 사용자 질문에 회피하지 말고 정확히 답하세요. 정보가 위에 있으면 바로 인용하세요.');
   lines.push('- 처음 인사("안녕")에는 짧고 친근하게 답하세요. 정보 자동 나열은 하지 마세요.');

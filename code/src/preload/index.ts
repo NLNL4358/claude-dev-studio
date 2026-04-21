@@ -162,6 +162,19 @@ const api = {
     ): void => {
       ipcRenderer.removeAllListeners('db:claude-query');
       ipcRenderer.on('db:claude-query', (_e, payload) => cb(payload));
+    },
+    /** Phase 23: 웹뷰어 현재 URL을 main에 알림 (Claude가 조회할 수 있도록) */
+    notifyWebUrl: (url: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('ui:web-url-changed', url),
+    /** Phase 23: Claude가 web.navigate 호출 시 webview를 해당 URL로 이동 */
+    onWebNavigate: (cb: (url: string) => void): void => {
+      ipcRenderer.removeAllListeners('ui:web-navigate');
+      ipcRenderer.on('ui:web-navigate', (_e, url: string) => cb(url));
+    },
+    /** Phase 23: Claude가 web.set_viewport_width 호출 시 디자인 폭 변경 */
+    onWebViewportChanged: (cb: (width: number) => void): void => {
+      ipcRenderer.removeAllListeners('ui:web-viewport-changed');
+      ipcRenderer.on('ui:web-viewport-changed', (_e, width: number) => cb(width));
     }
   },
   git: {

@@ -1,6 +1,7 @@
 import { writeFileSync, readFileSync, existsSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DbConnection, DbType } from '@shared/types';
+import { PLAYWRIGHT_MCP_VERSION } from '@main/utils/playwrightWarmup';
 
 /**
  * .env 및 .mcp.json 자동 생성·갱신.
@@ -175,8 +176,23 @@ export function writeConfigFiles(
       }
     : {};
 
+  // Playwright MCP 자동 등록 (Phase 23, FR-12.6 — 웹뷰어 inspect)
+  // 버전 고정: latest 조회 라운드트립 절약 + 재현성. 앱 시작 시 warmup으로 npx 캐시됨.
+  const playwrightEntry: McpJsonStructure['mcpServers'] = {
+    playwright: {
+      command: 'npx',
+      args: ['-y', `@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}`, '--headless'],
+      env: {}
+    }
+  };
+
   const merged: McpJsonStructure = {
-    mcpServers: { ...existing.mcpServers, ...generated.mcpServers, ...selfMcpEntry }
+    mcpServers: {
+      ...existing.mcpServers,
+      ...generated.mcpServers,
+      ...selfMcpEntry,
+      ...playwrightEntry
+    }
   };
   writeFileSync(mcpPath, JSON.stringify(merged, null, 2), 'utf-8');
 

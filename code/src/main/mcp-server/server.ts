@@ -194,6 +194,46 @@ server.registerTool(
   }
 );
 
+// ── web.* ── (Phase 23 — Playwright MCP와 본 앱 webview URL 동기화)
+server.registerTool(
+  'web_get_current_url',
+  {
+    description: '본 앱 내장 웹뷰어의 현재 URL. Playwright MCP로 인스펙트 전 이 URL로 navigate하면 사용자 화면과 일치.',
+    inputSchema: {}
+  },
+  async () => {
+    const result = await callBridge('web.get_current_url', {});
+    return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+  }
+);
+
+server.registerTool(
+  'web_navigate',
+  {
+    description: '본 앱 내장 웹뷰어를 지정 URL로 이동 (탭도 web으로 전환). Playwright MCP의 browser_navigate와 함께 사용하면 사용자가 같은 화면을 볼 수 있다.',
+    inputSchema: { url: z.string().url().describe('이동할 URL') }
+  },
+  async ({ url }) => {
+    const result = await callBridge('web.navigate', { url });
+    return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+  }
+);
+
+server.registerTool(
+  'web_set_viewport_width',
+  {
+    description:
+      '본 앱 내장 웹뷰어의 viewport 폭(designWidth)을 변경. 모바일/태블릿/데스크톱 폼팩터로 페이지가 어떻게 보이는지 사용자에게 직접 보여줄 때 사용. 권장 값: 360(모바일S), 414(모바일L), 768(태블릿), 1280(랩톱), 1920(데스크톱).',
+    inputSchema: {
+      width: z.number().int().min(360).max(1920).describe('viewport 폭 (px, 360~1920)')
+    }
+  },
+  async ({ width }) => {
+    const result = await callBridge('web.set_viewport_width', { width });
+    return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+  }
+);
+
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);

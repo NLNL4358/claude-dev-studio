@@ -38,6 +38,7 @@ export default function ChatPanel(): JSX.Element {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [alive, setAlive] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [usage, setUsage] = useState<{ totalInput: number; totalOutput: number; lastInput: number; lastOutput: number } | null>(null);
   const bufferRef = useRef('');
@@ -129,30 +130,42 @@ export default function ChatPanel(): JSX.Element {
   }, [messages]);
 
   const handleStart = useCallback(async () => {
-    if (!sessionId || !active) return;
-    const res = await window.api.claude.start(sessionId, active.id);
-    if (res.ok) {
-      setAlive(true);
-      setMessages([
-        {
-          id: `sys-${uniqueId()}`,
-          role: 'system',
-          content: `Claude 세션 시작 — 프로젝트 "${active.name}" 컨텍스트가 자동 주입됩니다.`,
-          timestamp: Date.now()
-        }
-      ]);
-    } else {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${uniqueId()}`,
-          role: 'system',
-          content: `세션 시작 실패: ${res.error ?? '알 수 없는 오류'}`,
-          timestamp: Date.now()
-        }
-      ]);
+    if (!sessionId || !active || alive || starting) return;
+    setStarting(true);
+    try {
+      const res = await window.api.claude.start(sessionId, active.id);
+      if (res.ok) {
+        setAlive(true);
+        setMessages([
+          {
+            id: `sys-${uniqueId()}`,
+            role: 'system',
+            content: `Claude 세션 시작 — 프로젝트 "${active.name}" 컨텍스트가 자동 주입됩니다.`,
+            timestamp: Date.now()
+          }
+        ]);
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${uniqueId()}`,
+            role: 'system',
+            content: `세션 시작 실패: ${res.error ?? '알 수 없는 오류'}`,
+            timestamp: Date.now()
+          }
+        ]);
+      }
+    } finally {
+      setStarting(false);
     }
-  }, [sessionId, active]);
+  }, [sessionId, active, alive, starting]);
+
+  // textarea 클릭/포커스 시 자동 세션 시작 (UX: 사용자가 입력하려는 의도 = 세션 필요)
+  const handleFocusInput = useCallback((): void => {
+    if (!alive && !starting && cwd && sessionId && active) {
+      void handleStart();
+    }
+  }, [alive, starting, cwd, sessionId, active, handleStart]);
 
   const handleStop = useCallback(async () => {
     if (!sessionId) return;
@@ -230,9 +243,10 @@ export default function ChatPanel(): JSX.Element {
         )}
         {active && messages.length === 0 && !alive && (
           <div className="text-xs text-app-text-muted text-center py-8">
-            ▶ 버튼으로 Claude 세션을 시작하세요.
-            {!cwd && (
-              <p className="mt-2 text-app-warning">
+            {cwd ? (
+              <>아래 입력창을 클릭하면 Claude 세션이 자동 시작됩니다.</>
+            ) : (
+              <p className="text-app-warning">
                 ⚠ "정보" 탭에서 코드 경로를 먼저 설정해야 합니다.
               </p>
             )}
@@ -245,10 +259,13 @@ export default function ChatPanel(): JSX.Element {
 
       {/* 입력 영역 (상단 로딩 인디케이터 + 텍스트영역) */}
       <div className="border-t border-white/5">
-        {(waiting || usage) && (
+        {(waiting || starting || usage) && (
           <div className="px-3 py-1.5 border-b border-white/5 text-[10px] text-app-text-muted flex items-center gap-1.5 bg-app-accent/5">
-            {waiting && <Loader2 size={10} className="animate-spin text-app-accent" />}
-            {waiting && <span>Claude 응답 중...</span>}
+            {(waiting || starting) && (
+              <Loader2 size={10} className="animate-spin text-app-accent" />
+            )}
+            {starting && <span>Claude 세션 시작 중...</span>}
+            {waiting && !starting && <span>Claude 응답 중...</span>}
             {usage && (
               <span className="ml-auto font-mono">
                 {waiting && '· '}
@@ -263,25 +280,32 @@ export default function ChatPanel(): JSX.Element {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
+              onFocus={handleFocusInput}
               placeholder={
-                !alive
-                  ? '세션을 시작하세요'
+                !cwd
+                  ? '코드 경로를 먼저 설정하세요'
+                  : starting
+                  ? '세션 시작 중...'
                   : waiting
                   ? '응답을 기다리는 중...'
                   : '메시지 입력... (Enter로 전송)'
               }
               rows={3}
-              disabled={!alive || waiting}
+              disabled={!cwd || waiting}
               className="input-chat"
             />
             <button
               type="button"
               onClick={handleSend}
-              disabled={!alive || !input.trim() || waiting}
+              disabled={!alive || !input.trim() || waiting || starting}
               className="p-2 bg-app-accent text-white rounded-md hover:bg-app-accent/90 disabled:opacity-60 transition-colors"
               aria-label="전송"
             >
-              {waiting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+              {waiting || starting ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Send size={16} />
+              )}
             </button>
           </div>
         </div>
