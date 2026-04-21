@@ -1,9 +1,10 @@
-import { ipcMain } from 'electron';
+import { ipcMain, type BrowserWindow } from 'electron';
 import { createDriver } from '@main/drivers/factory';
 import { getPassword } from '@main/security/credentials';
 import { ConnectionRepo } from '@main/db/repos/connectionRepo';
 import { QueryHistoryRepo } from '@main/db/repos/queryHistoryRepo';
 import type { IDbDriver } from '@main/drivers/base';
+import { gateSql } from '@main/safety/safetyGate';
 
 /**
  * DB 뷰어 관련 IPC 핸들러.
@@ -40,7 +41,8 @@ async function getOrCreateDriver(
 
 export function registerDbViewerHandlers(
   connRepo: ConnectionRepo,
-  historyRepo: QueryHistoryRepo
+  historyRepo: QueryHistoryRepo,
+  getMainWindow: () => BrowserWindow | null
 ): void {
   // 테이블 목록
   ipcMain.handle('db:tables', async (_e, connId: string) => {
@@ -54,10 +56,32 @@ export function registerDbViewerHandlers(
     return driver.getColumns(tableName);
   });
 
-  // 쿼리 실행 + 히스토리 기록
+  // 쿼리 실행 + 히스토리 기록 (Phase 24: safety gate 자동 통과)
   ipcMain.handle(
     'db:query',
     async (_e, connId: string, sql: string, sessionId?: string) => {
+      const conn = connRepo.findById(connId);
+      if (!conn) {
+        return {
+          ok: false,
+          error: '연결을 찾을 수 없습니다.',
+          rows: [],
+          fields: [],
+          executionTimeMs: 0
+        };
+      }
+      const gate = await gateSql(getMainWindow, { conn, sql, source: 'user' });
+      if (!gate.proceed) {
+        historyRepo.record({
+          connectionId: connId,
+          sessionId: sessionId ?? null,
+          queryText: sql,
+          durationMs: 0,
+          status: 'failure',
+          errorMessage: gate.error
+        });
+        return { ok: false, error: gate.error, rows: [], fields: [], executionTimeMs: 0 };
+      }
       const driver = await getOrCreateDriver(connId, connRepo);
       const start = Date.now();
       try {

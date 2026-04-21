@@ -10,6 +10,7 @@ import { registerClaudeHandlers, closeAllSessions } from '@main/claude/bridge';
 import { QueryHistoryRepo } from '@main/db/repos/queryHistoryRepo';
 import { registerDbViewerHandlers, closeAllDrivers } from '@main/ipc/dbViewerHandlers';
 import { registerSafetyHandlers } from '@main/ipc/safetyHandlers';
+import { registerSafetyGateHandlers } from '@main/safety/safetyGate';
 import { registerGitHandlers } from '@main/ipc/gitHandlers';
 import { registerClaudeAuthHandlers } from '@main/ipc/claudeAuthHandlers';
 import { setupPath } from '@main/utils/setupPath';
@@ -52,7 +53,9 @@ function createWindow(): BrowserWindow {
   return mainWindow;
 }
 
-function setupDatabase(): { projectRepo: ProjectRepo; connRepo: ConnectionRepo } {
+function setupDatabase(
+  getMainWindow: () => BrowserWindow | null
+): { projectRepo: ProjectRepo; connRepo: ConnectionRepo } {
   const dbPath = join(app.getPath('userData'), 'data.db');
   // 개발 시 migrations는 프로젝트 루트 기준. 빌드 후에는 extraResources 처리 별도 필요.
   const migrationsDir = is.dev
@@ -65,8 +68,9 @@ function setupDatabase(): { projectRepo: ProjectRepo; connRepo: ConnectionRepo }
   const historyRepo = new QueryHistoryRepo(db);
   registerProjectHandlers(projectRepo);
   registerConnectionHandlers(connRepo, projectRepo);
-  registerDbViewerHandlers(connRepo, historyRepo);
+  registerDbViewerHandlers(connRepo, historyRepo, getMainWindow);
   registerSafetyHandlers(connRepo);
+  registerSafetyGateHandlers();
   registerGitHandlers(projectRepo);
   return { projectRepo, connRepo };
 }
@@ -84,17 +88,18 @@ app.whenReady().then(async () => {
   // 기본 IPC
   ipcMain.handle('app:get-version', () => app.getVersion());
 
-  // DB 초기화 + 도메인 IPC 등록
-  const { projectRepo, connRepo } = setupDatabase();
-
-  // 메인 창 핸들. registerMcpToolHandlers에 lazy 접근 함수로 전달.
+  // 메인 창 핸들. lazy 접근 함수로 전달 (DB/MCP 핸들러들은 ready-to-show 이전에 등록되므로 getter 필요).
   let mainWinRef: BrowserWindow | null = null;
+  const getMainWindow = (): BrowserWindow | null => mainWinRef;
+
+  // DB 초기화 + 도메인 IPC 등록
+  const { projectRepo, connRepo } = setupDatabase(getMainWindow);
 
   // claude-dev-studio MCP HTTP 브리지 시작 + 도구 핸들러 등록 (FR-12)
   registerMcpToolHandlers({
     projectRepo,
     connRepo,
-    getMainWindow: () => mainWinRef
+    getMainWindow
   });
   await startMcpServer();
 

@@ -16,6 +16,7 @@ import type { ConnectionRepo } from '@main/db/repos/connectionRepo';
 import { createDriver } from '@main/drivers/factory';
 import { getPassword } from '@main/security/credentials';
 import * as git from '@main/git/gitService';
+import { gateSql } from '@main/safety/safetyGate';
 import { registerToolHandler } from './httpBridge';
 
 let activeProjectId: string | null = null;
@@ -120,11 +121,17 @@ export function registerMcpToolHandlers(deps: RegisterDeps): void {
   registerToolHandler('db.execute_query', async (input) => {
     const alias = String(input.alias);
     const sql = String(input.sql);
-    // Phase 24에서 safety 자동 통과 + 사용자 확인 추가 예정
     if (!activeProjectId) throw new Error('활성 프로젝트가 없습니다.');
     const connections = connRepo.listByProject(activeProjectId);
     const conn = connections.find((c) => c.alias === alias);
     if (!conn) throw new Error(`DB 연결을 찾을 수 없습니다: ${alias}`);
+
+    // Phase 24: critical/high 쿼리는 사용자 확인 필수, prod에서 medium도 확인
+    const gate = await gateSql(getMainWindow, { conn, sql, source: 'claude' });
+    if (!gate.proceed) {
+      throw new Error(`[안전장치] ${gate.error} (위험도: ${gate.classification.level})`);
+    }
+
     const password = await getPassword(conn.id);
     if (!password) throw new Error('DB 비밀번호가 keytar에 없습니다.');
     const driver = createDriver(conn.dbType);

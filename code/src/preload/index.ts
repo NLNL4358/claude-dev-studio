@@ -119,7 +119,31 @@ const api = {
     checkReadonly: (connId: string, sql: string): Promise<{
       blocked: boolean;
       reason?: string;
-    }> => ipcRenderer.invoke('safety:check-readonly', connId, sql)
+    }> => ipcRenderer.invoke('safety:check-readonly', connId, sql),
+    /** 위험 쿼리 확인 요청 수신 (main → renderer) */
+    onConfirmRequired: (
+      cb: (payload: {
+        requestId: string;
+        level: 'critical' | 'high' | 'medium' | 'low' | 'safe';
+        reason: string;
+        sql: string;
+        connectionAlias: string;
+        databaseName: string;
+        environment: string;
+        requireDbName: boolean;
+        source: 'user' | 'claude';
+      }) => void
+    ): void => {
+      ipcRenderer.removeAllListeners('safety:confirm-required');
+      ipcRenderer.on('safety:confirm-required', (_e, payload) => cb(payload));
+    },
+    /** 사용자 응답을 main으로 회신 */
+    respondConfirm: (
+      requestId: string,
+      approved: boolean,
+      typedDbName?: string
+    ): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('safety:confirm-response', { requestId, approved, typedDbName })
   },
   ui: {
     /** main에서 탭 변경 이벤트 수신 (Claude의 app.set_active_tab 호출 결과 등) */
