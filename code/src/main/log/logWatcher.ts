@@ -137,7 +137,14 @@ export class LogWatcher extends EventEmitter {
       rl.on('line', (line) => {
         this.handleLine(line);
       });
-      rl.on('close', () => resolve());
+      rl.on('close', () => {
+        // 이번 readNewLines 끝에 pending이 있으면 flush.
+        // (마지막 라인이 화면에 안 뜨던 문제 해결 — 다음 변경 이벤트까지 기다리지 않음)
+        // 멀티라인은 한 번의 readNewLines 안에서만 병합 — 실용적으로 OK
+        // (톰캣/log4j는 ERROR + 스택트레이스를 한 번에 flush하므로 같은 onChange로 들어옴).
+        this.flushPending();
+        resolve();
+      });
       rl.on('error', (err) => reject(err));
       stream.on('error', (err) => reject(err));
     });
