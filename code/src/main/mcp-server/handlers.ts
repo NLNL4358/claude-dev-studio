@@ -13,11 +13,17 @@ import { join } from 'node:path';
 import type { BrowserWindow } from 'electron';
 import type { ProjectRepo } from '@main/db/repos/projectRepo';
 import type { ConnectionRepo } from '@main/db/repos/connectionRepo';
+import type { LogSourceRepo } from '@main/db/repos/logSourceRepo';
 import { createDriver } from '@main/drivers/factory';
 import { getPassword } from '@main/security/credentials';
 import * as git from '@main/git/gitService';
 import { gateSql } from '@main/safety/safetyGate';
 import { getCurrentWebUrl, setCurrentWebUrl } from '@main/web/webState';
+import {
+  getAround as logGetAround,
+  searchOnce as logSearchOnce,
+  tailOnce as logTailOnce
+} from '@main/log/logService';
 import { registerToolHandler } from './httpBridge';
 
 let activeProjectId: string | null = null;
@@ -33,12 +39,13 @@ export function getActiveProjectId(): string | null {
 interface RegisterDeps {
   projectRepo: ProjectRepo;
   connRepo: ConnectionRepo;
+  logSourceRepo: LogSourceRepo;
   /** GUI 제어용. mainWindow가 destroy되면 해당 도구는 ok=false 반환 */
   getMainWindow: () => BrowserWindow | null;
 }
 
 export function registerMcpToolHandlers(deps: RegisterDeps): void {
-  const { projectRepo, connRepo, getMainWindow } = deps;
+  const { projectRepo, connRepo, logSourceRepo, getMainWindow } = deps;
 
   // ── app.* ──
   registerToolHandler('app.get_state', async () => {
@@ -56,7 +63,7 @@ export function registerMcpToolHandlers(deps: RegisterDeps): void {
 
   registerToolHandler('app.set_active_tab', async (input) => {
     const key = String(input.key ?? '');
-    if (!['info', 'db', 'web', 'mcp', 'changes'].includes(key)) {
+    if (!['info', 'db', 'logs', 'web', 'mcp', 'changes'].includes(key)) {
       throw new Error(`알 수 없는 탭: ${key}`);
     }
     const win = getMainWindow();
@@ -223,6 +230,46 @@ export function registerMcpToolHandlers(deps: RegisterDeps): void {
     win.webContents.send('ui:web-viewport-changed', width);
     return { ok: true, width };
   });
+
+  // ── log.* (Phase 25-A) — 활성 프로젝트의 로그 소스 분석 ──
+  registerToolHandler('log.list_sources', async () => {
+    if (!activeProjectId) return [];
+    return logSourceRepo.listByProject(activeProjectId);
+  });
+
+  registerToolHandler('log.tail', async (input) => {
+    const alias = String(input.alias);
+    const lastN = Number(input.lastN ?? 100);
+    const source = pickLogSourceByAlias(logSourceRepo, alias);
+    return logTailOnce(source.id, lastN);
+  });
+
+  registerToolHandler('log.search', async (input) => {
+    const alias = String(input.alias);
+    const pattern = String(input.pattern);
+    const lastN = input.lastN ? Number(input.lastN) : undefined;
+    const source = pickLogSourceByAlias(logSourceRepo, alias);
+    return logSearchOnce(source.id, pattern, lastN);
+  });
+
+  registerToolHandler('log.get_around', async (input) => {
+    const alias = String(input.alias);
+    const seq = Number(input.seq);
+    const windowSize = Number(input.window ?? 5);
+    const source = pickLogSourceByAlias(logSourceRepo, alias);
+    return logGetAround(source.id, seq, windowSize);
+  });
+}
+
+function pickLogSourceByAlias(
+  logSourceRepo: LogSourceRepo,
+  alias: string
+): { id: string } {
+  if (!activeProjectId) throw new Error('활성 프로젝트가 없습니다.');
+  const sources = logSourceRepo.listByProject(activeProjectId);
+  const source = sources.find((s) => s.alias === alias);
+  if (!source) throw new Error(`로그 소스를 찾을 수 없습니다: ${alias}`);
+  return source;
 }
 
 function pickCwd(projectRepo: ProjectRepo): string | null {

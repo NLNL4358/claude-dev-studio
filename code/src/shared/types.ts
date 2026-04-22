@@ -177,3 +177,70 @@ export interface McpServer {
   status: McpStatus;
   lastCheckAt: number | null;
 }
+
+// ── Log Viewer (Phase 25-A, FR-9) ──────────────────────
+
+/**
+ * 첫 버전(25-A)은 'local_file'만 구현. 나머지는 모달 셀렉트에서 disabled 옵션으로
+ * 미리 노출하되 저장 시 거부 (UX: "곧 지원" 라벨로 사용자 기대 관리).
+ */
+export type LogSourceType =
+  | 'local_file'
+  | 'ssh_tail'
+  | 'http_loki'
+  | 'http_kibana'
+  | 'docker'
+  | 'k8s'
+  | 'win_eventlog';
+
+export interface LogSource {
+  id: string;
+  projectId: string;
+  alias: string;
+  sourceType: LogSourceType;
+  /** local_file일 때 절대 경로 */
+  filePath: string | null;
+  encoding: string;
+  description: string | null;
+  createdAt: number;
+}
+
+export type LogSourceCreateInput = Omit<LogSource, 'id' | 'createdAt'>;
+export type LogSourceUpdateInput = Partial<
+  Omit<LogSource, 'id' | 'projectId' | 'createdAt'>
+>;
+
+/** 자동 감지된 레벨 (감지 실패 시 null) */
+export type LogLevel = 'TRACE' | 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'FATAL';
+
+export interface LogEntry {
+  /** 본 앱이 매기는 단조 증가 시퀀스 (소스 lifetime 내) */
+  seq: number;
+  /** 라인 원본 (멀티라인 병합 후) */
+  line: string;
+  /** 본 앱이 받은 시각 (epoch ms) */
+  receivedAt: number;
+  /** 라인에서 추출한 ISO 타임스탬프 */
+  parsedTs?: string;
+  /** 자동 감지된 레벨 */
+  level?: LogLevel | null;
+}
+
+/** 자동 감지된 라인 패턴 — 모달 [연결 테스트] 결과 표시용 */
+export interface LogPatternHints {
+  timestampPattern?: 'iso' | 'tomcat' | 'syslog' | 'nginx';
+  levelPattern?: 'bracket' | 'colon' | 'kv';
+  multilineDetected: boolean;
+}
+
+/** 모달 [연결 테스트] IPC 응답 */
+export interface LogTestResult {
+  ok: boolean;
+  error?: string;
+  fileSize?: number;
+  /** 마지막 5줄 (raw, 멀티라인 병합 전) */
+  preview?: string[];
+  detected?: LogPatternHints;
+  /** preview 첫 줄 파싱 예시 */
+  sampleParsed?: LogEntry;
+}

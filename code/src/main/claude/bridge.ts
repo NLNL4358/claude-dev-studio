@@ -106,8 +106,12 @@ export function registerClaudeHandlers(
         // -p 모드는 interactive 권한 승인 못 받음 → MCP 도구를 자동 승인하도록 bypass.
         // 본 앱 자체 safety classifier가 critical/high 쿼리는 별도 차단함 (Phase 24).
         permissionMode: 'bypassPermissions',
-        // 매 메시지마다 새 세션 (-c 안 씀) — 시스템 프롬프트 일관 적용 보장
-        continuePrevious: false
+        // 첫 메시지부터 -c 켜서 cwd의 .claude/ 세션을 이어받음.
+        // 터미널에서 `claude`로 작업하던 사용자가 본 앱을 켜면 같은 세션 컨텍스트 공유 →
+        // 토큰 낭비(매 spawn마다 컨텍스트 재구축) 제거.
+        // --append-system-prompt-file은 매 호출 적용되어 본 앱 컨텍스트(프로젝트/DB/도구
+        // 가이드)는 항상 시스템에 주입됨.
+        continuePrevious: true
       });
 
       const safeSend = (channel: string, ...args: unknown[]): void => {

@@ -5,7 +5,9 @@ import type {
   DbConnection, DbConnectionCreateInput, DbConnectionUpdateInput, DbType,
   GitChangedFile, GitFileDiff, GitRepoInfo,
   ClaudeStatusInfo, ClaudeVerifyAuthResult,
-  ClaudeMessage, ClaudeMessageRole
+  ClaudeMessage, ClaudeMessageRole,
+  LogSource, LogSourceCreateInput, LogSourceUpdateInput,
+  LogEntry, LogTestResult
 } from '@shared/types';
 
 /**
@@ -183,6 +185,43 @@ const api = {
     onWebViewportChanged: (cb: (width: number) => void): void => {
       ipcRenderer.removeAllListeners('ui:web-viewport-changed');
       ipcRenderer.on('ui:web-viewport-changed', (_e, width: number) => cb(width));
+    }
+  },
+  log: {
+    list: (projectId: string): Promise<LogSource[]> =>
+      ipcRenderer.invoke('log:list', projectId),
+    get: (id: string): Promise<LogSource | null> =>
+      ipcRenderer.invoke('log:get', id),
+    create: (input: LogSourceCreateInput): Promise<LogSource> =>
+      ipcRenderer.invoke('log:create', input),
+    update: (id: string, patch: LogSourceUpdateInput): Promise<LogSource | null> =>
+      ipcRenderer.invoke('log:update', id, patch),
+    delete: (id: string): Promise<boolean> => ipcRenderer.invoke('log:delete', id),
+    test: (filePath: string, encoding: string): Promise<LogTestResult> =>
+      ipcRenderer.invoke('log:test', filePath, encoding),
+    tail: (sourceId: string, lastN?: number): Promise<LogEntry[]> =>
+      ipcRenderer.invoke('log:tail', sourceId, lastN),
+    search: (sourceId: string, pattern: string, lastN?: number): Promise<LogEntry[]> =>
+      ipcRenderer.invoke('log:search', sourceId, pattern, lastN),
+    getAround: (sourceId: string, seq: number, windowSize?: number): Promise<LogEntry[]> =>
+      ipcRenderer.invoke('log:get-around', sourceId, seq, windowSize),
+    subscribe: (
+      sourceId: string
+    ): Promise<{ ok: true; backlog: LogEntry[] } | { ok: false; error: string }> =>
+      ipcRenderer.invoke('log:subscribe', sourceId),
+    unsubscribe: (sourceId: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('log:unsubscribe', sourceId),
+    onStream: (cb: (sourceId: string, batch: LogEntry[]) => void): void => {
+      ipcRenderer.removeAllListeners('log:stream');
+      ipcRenderer.on('log:stream', (_e, sourceId: string, batch: LogEntry[]) =>
+        cb(sourceId, batch)
+      );
+    },
+    onError: (cb: (sourceId: string, message: string) => void): void => {
+      ipcRenderer.removeAllListeners('log:error');
+      ipcRenderer.on('log:error', (_e, sourceId: string, message: string) =>
+        cb(sourceId, message)
+      );
     }
   },
   messages: {

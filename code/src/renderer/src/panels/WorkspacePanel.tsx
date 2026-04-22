@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
-import { Info, Database, Globe, Server, GitCompare, Plus, type LucideIcon } from 'lucide-react';
+import { Info, Database, Globe, Server, GitCompare, Plus, FileText, type LucideIcon } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import ProjectInfoView from '@renderer/workspaces/ProjectInfoView';
 import WebViewerView from '@renderer/workspaces/WebViewerView';
 import DbViewerView from '@renderer/workspaces/DbViewerView';
 import McpDashboardView from '@renderer/workspaces/McpDashboardView';
 import CodeChangesView from '@renderer/workspaces/CodeChangesView';
+import LogViewerView from '@renderer/workspaces/LogViewerView';
 import { useUiStore, type TabKey } from '@renderer/stores/uiStore';
 
 /**
@@ -24,12 +25,13 @@ interface Tab {
 const tabs: Tab[] = [
   { key: 'info', label: '정보', icon: Info },
   { key: 'db', label: 'DB 뷰어', icon: Database },
+  { key: 'logs', label: '로그 뷰어', icon: FileText },
   { key: 'web', label: '웹뷰어', icon: Globe },
   { key: 'mcp', label: 'MCP 대시보드', icon: Server },
   { key: 'changes', label: '변경사항', icon: GitCompare }
 ];
 
-const VALID_KEYS = new Set<TabKey>(['info', 'db', 'web', 'mcp', 'changes']);
+const VALID_KEYS = new Set<TabKey>(['info', 'db', 'logs', 'web', 'mcp', 'changes']);
 
 export default function WorkspacePanel(): JSX.Element {
   const active = useUiStore((s) => s.activeTab);
@@ -88,6 +90,9 @@ export default function WorkspacePanel(): JSX.Element {
         </TabPanel>
         <TabPanel active={active === 'db'} pad>
           <DbViewerView />
+        </TabPanel>
+        <TabPanel active={active === 'logs'} pad={false}>
+          <LogViewerView />
         </TabPanel>
         <TabPanel active={active === 'web'} pad keepLive>
           <WebViewerView />

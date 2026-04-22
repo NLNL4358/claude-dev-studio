@@ -212,4 +212,65 @@ npm run dist:win             # Windows .exe 빌드 (미검증)
 - Playwright MCP: 버전 0.0.70 고정, --headless, warmup으로 npx 캐시
 - API 키: keytar service `claude-dev-studio`, account `anthropic-api-key`
 
+---
+
+## 2026-04-22 세션 — Claude 세션 공유 fix + Phase 25-A 로그 뷰어
+
+### 한 줄 요약
+상사 시연 피드백("Claude 세션 헛돌아 토큰 낭비, 포지셔닝 모호") 대응:
+1. Claude 세션 공유 fix — `continuePrevious: true`로 cwd `.claude/` 세션 이어받음 (터미널 ↔ 본 앱 공유, 토큰 낭비 제거)
+2. Phase 25-A 로그 뷰어 (로컬 파일 tail) — DB 연결 패턴 풀 미러링으로 새 도메인 추가
+3. 기획문서에 "본 앱 = Claude Code CLI wrapping" 명시 (모델 직접 호출 X)
+
+### 결정사항 / 의도
+- **포지셔닝**: "비개발자 + 신입 개발자용 검증·운영 콘솔" (VSCode 이식·풀 IDE 방향은 함정 — 폐기)
+- **Claude Code 의존 명시**: README/00-개요/02-아키텍처에 추가 — 본 앱은 `@anthropic-ai/claude-code` CLI를 spawn해서 wrapping
+- **로그 뷰어 첫 단계**: 로컬 파일만 (Phase 25-A). SSH/Loki/Kibana/Docker/k8s/EventLog는 모달 셀렉트에 disabled 옵션으로 미리 노출 (사용자 기대 관리)
+
+### Phase 25-A 구현 (로그 뷰어)
+
+**핵심 시나리오**: "운영 카탈리나 로그에서 5분 전부터 500 에러 나는데 원인 봐줘" → Claude가 `log_search('catalina', 'ERROR', 5min)` → 스택트레이스 분석
+
+**아키텍처** (DB 연결 패턴 그대로 미러링):
+| 영역 | 파일 |
+|------|------|
+| 마이그레이션 | `db/migrations/002_log_sources.sql` |
+| 타입 | `shared/types.ts` (LogSource·LogEntry·LogTestResult·LogSourceType) |
+| Repo | `db/repos/logSourceRepo.ts` |
+| 자동 감지 | `main/log/patternDetector.ts` (ISO/Tomcat/syslog/nginx 타임스탬프 + 레벨 + 멀티라인) |
+| 파일 watcher | `main/log/logWatcher.ts` (fs.watch + 5초 polling fallback + readline + truncate + startSeq) |
+| 서비스 | `main/log/logService.ts` (다중 구독자 + 디스크 backlog + tail/search/getAround/test) |
+| IPC | `ipc/logHandlers.ts` (11개 채널) |
+| Preload | `window.api.log.{list, get, create, update, delete, test, tail, search, getAround, subscribe, unsubscribe, onStream, onError}` |
+| Store | `stores/logSourceStore.ts` (byProject + EMPTY_LOG_SOURCES 모듈 상수) |
+| 모달 | `components/LogSourceFormModal.tsx` (소스 타입 셀렉트 + 연결 테스트 → 자동 감지 결과 표시) |
+| 정보 탭 | `ProjectInfoView.tsx`에 "로그 소스" 섹션 추가 |
+| 사이드 정리 | `ProjectListPanel.tsx`의 "로그 뷰어 (준비 중)" disabled 버튼 제거 |
+| 탭 | `WorkspacePanel.tsx` DB↔웹 사이에 로그 뷰어 + `uiStore.TabKey += 'logs'` |
+| 본체 뷰 | `workspaces/LogViewerView.tsx` (좌 소스 목록 / 우 라이브 + 필터/pause/autoscroll/clear) |
+| MCP 도구 | `log_list_sources` / `log_tail` / `log_search` / `log_get_around` |
+| 시스템 프롬프트 | `claude/contextBuilder.ts` "로그 분석 가이드" 추가 |
+
+**해결된 함정**:
+- **첫 구독 시 backlog 비어있던 문제**: `subscribe` 시 디스크에서 마지막 200줄 읽어 채움 (LogWatcher startSeq로 seq 시드)
+- **메모장 저장이 안 잡히던 문제**: fs.watch는 메모장의 rename 패턴을 못 잡음 → 5초 polling fallback 추가 (CPU 0.001% 미만)
+- **소스 타입 미래 확장 노출**: 모달 셀렉트에 SSH/Loki/Kibana/Docker/k8s/EventLog 옵션을 disabled "곧 지원"으로 미리 표시 → 사용자 기대 관리
+
+**자동 감지 패턴** (사용자 정규식 입력 X):
+- 타임스탬프: ISO 8601 / Tomcat / syslog / nginx
+- 레벨: 대괄호 [ERROR] / 콜론 ERROR: / key=value
+- 멀티라인 병합: 공백/탭 시작, `at xxx`, `Caused by:` 등 스택트레이스
+
+### Beta v0.2 남은 항목
+- Phase 25-B: SSH 원격 tail (`ssh2` npm)
+- Phase 25-C: HTTP/Loki/Kibana
+- 톰캣 Eclipse Console → 파일 출력 가이드 추가 (`log4j2.xml` 절대 경로 변경법)
+- 또는 본 앱 직접 프로세스 spawn + stdout 캡처 기능 (Phase 25-D)
+- v1.0: Phase 13~15 (안정화/패키징/배포)
+
+### 실행 환경 메모 (갱신)
+- 신규 폴더: `code/src/main/log/` (logWatcher + logService + patternDetector)
+- 새 npm 의존성 없음 (fs/readline/path 모두 Node 내장)
+- LogWatcher: fs.watch + 5초 polling 이중 감지 (메모장 rename 패턴 안전망)
+- 모든 로그 도구는 읽기 전용 — write/append/delete 절대 없음
 

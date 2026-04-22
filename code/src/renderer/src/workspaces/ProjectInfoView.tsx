@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Save, Plus, Trash2, Database, Pencil } from 'lucide-react';
+import { Save, Plus, Trash2, Database, Pencil, FileText } from 'lucide-react';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
 import { useConnectionStore, selectConnections } from '@renderer/stores/connectionStore';
+import { useLogSourceStore, selectLogSources } from '@renderer/stores/logSourceStore';
 import ConnectionFormModal from '@renderer/components/ConnectionFormModal';
-import type { DbConnection } from '@shared/types';
+import LogSourceFormModal from '@renderer/components/LogSourceFormModal';
+import type { DbConnection, LogSource } from '@shared/types';
 
 /**
  * 중앙 "정보" 탭의 컨텐츠: 프로젝트 메타데이터 편집.
@@ -15,6 +17,9 @@ export default function ProjectInfoView(): JSX.Element {
   const connections = useConnectionStore(selectConnections(active?.id ?? null));
   const loadConnections = useConnectionStore((s) => s.load);
   const removeConnection = useConnectionStore((s) => s.remove);
+  const logSources = useLogSourceStore(selectLogSources(active?.id ?? null));
+  const loadLogSources = useLogSourceStore((s) => s.load);
+  const removeLogSource = useLogSourceStore((s) => s.remove);
 
   const [form, setForm] = useState({
     name: '',
@@ -26,6 +31,8 @@ export default function ProjectInfoView(): JSX.Element {
   const [saved, setSaved] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DbConnection | null>(null);
+  const [logModalOpen, setLogModalOpen] = useState(false);
+  const [editingLog, setEditingLog] = useState<LogSource | null>(null);
 
   useEffect(() => {
     if (active) {
@@ -37,8 +44,9 @@ export default function ProjectInfoView(): JSX.Element {
         defaultWebUrl: active.defaultWebUrl ?? ''
       });
       loadConnections(active.id);
+      loadLogSources(active.id);
     }
-  }, [active, loadConnections]);
+  }, [active, loadConnections, loadLogSources]);
 
   if (!active) {
     return (
@@ -180,6 +188,68 @@ export default function ProjectInfoView(): JSX.Element {
         )}
       </div>
 
+      {/* 로그 소스 (Phase 25-A) */}
+      <div className="form-section">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="form-section-title mb-0">로그 소스</h3>
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => setLogModalOpen(true)}
+          >
+            <Plus size={14} />
+            소스 추가
+          </button>
+        </div>
+
+        {logSources.length === 0 ? (
+          <p className="input-help">
+            등록된 로그 소스가 없습니다. 운영 로그를 본 앱과 Claude가 분석할 수 있게 추가하세요.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {logSources.map((s) => (
+              <li
+                key={s.id}
+                className="flex items-center gap-3 p-2.5 bg-app-bg-tertiary border border-white/5 rounded-md"
+              >
+                <FileText size={16} className="text-app-accent flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium text-app-text-primary truncate">
+                    {s.alias}
+                  </div>
+                  <div className="text-xs text-app-text-muted font-mono truncate" title={s.filePath ?? ''}>
+                    {s.sourceType === 'local_file' ? '📁 ' : '🔗 '}
+                    {s.filePath ?? s.sourceType}
+                  </div>
+                </div>
+                <span className="badge-muted">{s.encoding}</span>
+                <button
+                  type="button"
+                  className="p-1 rounded text-app-text-muted hover:text-app-accent hover:bg-app-accent/10 transition-colors"
+                  title="수정"
+                  onClick={() => setEditingLog(s)}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="p-1 rounded text-app-text-muted hover:text-app-danger hover:bg-app-danger/10 transition-colors"
+                  title="삭제"
+                  onClick={() => {
+                    if (confirm(`"${s.alias}" 로그 소스를 삭제하시겠습니까?`)) {
+                      removeLogSource(active.id, s.id);
+                    }
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <div className="flex items-center gap-3 pt-2">
         <button
           type="button"
@@ -204,6 +274,21 @@ export default function ProjectInfoView(): JSX.Element {
           projectId={active.id}
           existing={editing}
           onClose={() => setEditing(null)}
+        />
+      )}
+
+      {logModalOpen && (
+        <LogSourceFormModal
+          projectId={active.id}
+          onClose={() => setLogModalOpen(false)}
+        />
+      )}
+
+      {editingLog && (
+        <LogSourceFormModal
+          projectId={active.id}
+          existing={editingLog}
+          onClose={() => setEditingLog(null)}
         />
       )}
     </div>

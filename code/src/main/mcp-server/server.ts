@@ -234,6 +234,69 @@ server.registerTool(
   }
 );
 
+// ── log.* (Phase 25-A) — 활성 프로젝트의 로그 소스 ──
+server.registerTool(
+  'log_list_sources',
+  {
+    description: '활성 프로젝트에 등록된 로그 소스 목록 (alias, sourceType, filePath 등)',
+    inputSchema: {}
+  },
+  async () => {
+    const result = await callBridge('log.list_sources', {});
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+  }
+);
+
+server.registerTool(
+  'log_tail',
+  {
+    description:
+      '특정 로그 소스의 마지막 N줄을 반환. 자동 감지된 타임스탬프·레벨이 함께 포함됨. 단발 조회 (구독 X).',
+    inputSchema: {
+      alias: z.string().describe('로그 소스 별칭'),
+      lastN: z.number().int().min(1).max(5000).optional().describe('가져올 라인 수 (기본 100)')
+    }
+  },
+  async ({ alias, lastN }) => {
+    const result = await callBridge('log.tail', { alias, lastN });
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+  }
+);
+
+server.registerTool(
+  'log_search',
+  {
+    description:
+      '특정 로그 소스에서 정규식 패턴 매칭. 마지막 lastN줄에서 검색 (기본 1000). ERROR 패턴 분석, 특정 사용자 ID 추적 등에 사용.',
+    inputSchema: {
+      alias: z.string().describe('로그 소스 별칭'),
+      pattern: z.string().describe('검색 정규식 (대소문자 무시)'),
+      lastN: z.number().int().min(1).max(5000).optional().describe('검색 범위 라인 수 (기본 1000)')
+    }
+  },
+  async ({ alias, pattern, lastN }) => {
+    const result = await callBridge('log.search', { alias, pattern, lastN });
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+  }
+);
+
+server.registerTool(
+  'log_get_around',
+  {
+    description:
+      '특정 라인(seq) 주변 ±window 라인 컨텍스트. log_search로 매치된 라인의 전후 맥락이 필요할 때.',
+    inputSchema: {
+      alias: z.string().describe('로그 소스 별칭'),
+      seq: z.number().int().describe('기준 라인 seq (log_search/tail 결과의 LogEntry.seq)'),
+      window: z.number().int().min(1).max(50).optional().describe('전후 라인 수 (기본 5)')
+    }
+  },
+  async ({ alias, seq, window }) => {
+    const result = await callBridge('log.get_around', { alias, seq, window });
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+  }
+);
+
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);

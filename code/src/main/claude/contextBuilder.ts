@@ -81,6 +81,13 @@ export function buildSystemPrompt(project: Project, connections: DbConnection[])
   lines.push('- 단순 "어떻게 보여" / "확인해줘" 류는 Playwright가 아니라 위의 web 도구로 처리.');
   lines.push('- Playwright 호출 시에는 먼저 사용자에게 "Playwright 헤드리스 브라우저 띄우는 중... 30초~1분 소요" 한 줄 안내 후 도구 호출.');
   lines.push('');
+  lines.push('### 로그 분석 (log_*) — 운영 로그 능동 분석');
+  lines.push('- "서버 로그 봐줘", "ERROR 원인 찾아줘", "최근 에러 분석" → `log_list_sources`로 등록된 소스 확인 → `log_search`로 ERROR/WARN 패턴 검색 → 매치 라인의 `seq`로 `log_get_around` 호출해서 ±5줄 컨텍스트 분석.');
+  lines.push('- 단순 마지막 N줄만 보고 싶다면 `log_tail(alias, lastN)`. 기본 100줄.');
+  lines.push('- 등록된 로그 소스가 없으면 사용자에게 "정보 탭의 로그 소스 섹션에서 추가해주세요"라고 안내.');
+  lines.push('- 로그 분석 결과는 발견된 패턴(에러 빈도/시각/스택트레이스 핵심)을 요약. 원본 로그를 그대로 길게 출력하지 말 것.');
+  lines.push('- 종합 분석이 필요한 경우 `log_search` + `db.execute_query` + `git.get_changed_files`를 조합 (예: 에러 시각의 DB 상태 확인, 최근 코드 변경 확인).');
+  lines.push('');
   lines.push('## 응답 가이드');
   lines.push('- 사용자 질문에 회피하지 말고 정확히 답하세요. 정보가 위에 있으면 바로 인용하세요.');
   lines.push('- 처음 인사("안녕")에는 짧고 친근하게 답하세요. 정보 자동 나열은 하지 마세요.');

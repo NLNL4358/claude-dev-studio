@@ -1,10 +1,22 @@
-# claude-dev-studio
+# claude-studio
 
-> Claude Code를 활용한 개발·디버깅 자동화를 위한 데스크톱 통합 관리 도구
+> **Anthropic 공식 Claude Code CLI를 wrapping한 데스크톱 GUI** — Claude Code가 본 앱의 코드/DB/웹/로그를 능동 제어하여 검증·운영하는 콘솔
+
+> ⚠ 본 앱은 Anthropic Claude 모델을 직접 호출하지 않습니다. `@anthropic-ai/claude-code` CLI를 자식 프로세스로 spawn해서 wrapping합니다.
+> 인증·과금·도구는 Claude Code에 위임. 본 앱은 GUI·안전장치·뷰어·세션 통합에 집중.
+
+> 📌 리포지토리 폴더명은 옛 이름(`claude-dev-studio`)이지만, 앱 productName은 **claude-studio**입니다.
+> 옛 사용자 데이터 자동 마이그레이션 지원.
 
 ## 상태
 
-🚧 **기획/초기 구현 단계** — v0.1.0 Alpha 작업 중
+🟢 **v0.2 Beta** — 사내 배포 가능 단계 (Phase 16~24 완료)
+
+## 사용자용 자료 (사내 배포 대상)
+
+- **[설치 가이드](./AiDoc/설치가이드.md)** — 처음 받는 사람용 (3분 빠른 설치 + 트러블슈팅)
+- **[사용 가이드 PPT](./AiDoc/claude-studio_사용가이드.pptx)** — 20슬라이드 시각 가이드
+- **[사용 가이드 마크다운](./AiDoc/사내공유_사용가이드.md)** — PPT 원본 텍스트
 
 ## 주요 기능 (계획)
 
@@ -46,9 +58,11 @@
 ```bash
 cd code
 npm install
-npm run dev       # 개발 서버 실행 (Electron 창 뜸)
-npm run build     # 프로덕션 빌드
-npm run typecheck # 타입 체크
+npm run rebuild:electron  # native 모듈(better-sqlite3, keytar) Electron ABI로 컴파일 (최초 1회)
+npm run dev               # 개발 서버 실행 (Electron 창 뜸)
+npm run build             # 프로덕션 빌드
+npm run typecheck         # 타입 체크
+npm run dist:win          # Windows .exe 인스톨러 빌드 → code/dist/
 ```
 
 ## 문서

@@ -21,7 +21,11 @@ export type ToolName =
   | 'code.list_files'
   | 'web.get_current_url'
   | 'web.navigate'
-  | 'web.set_viewport_width';
+  | 'web.set_viewport_width'
+  | 'log.list_sources'
+  | 'log.tail'
+  | 'log.search'
+  | 'log.get_around';
 
 export interface ToolRequest {
   /** 매 요청 고유 ID (응답 매칭) */

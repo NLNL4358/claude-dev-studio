@@ -9,8 +9,10 @@ import { registerConnectionHandlers } from '@main/ipc/connectionHandlers';
 import { registerClaudeHandlers, closeAllSessions } from '@main/claude/bridge';
 import { QueryHistoryRepo } from '@main/db/repos/queryHistoryRepo';
 import { SessionRepo } from '@main/db/repos/sessionRepo';
+import { LogSourceRepo } from '@main/db/repos/logSourceRepo';
 import { registerDbViewerHandlers, closeAllDrivers } from '@main/ipc/dbViewerHandlers';
 import { registerMessageHandlers } from '@main/ipc/messageHandlers';
+import { registerLogHandlers, closeAllWatchers } from '@main/ipc/logHandlers';
 import { registerSafetyHandlers } from '@main/ipc/safetyHandlers';
 import { registerSafetyGateHandlers } from '@main/safety/safetyGate';
 import { registerWebStateHandlers } from '@main/web/webState';
@@ -60,7 +62,7 @@ function createWindow(): BrowserWindow {
 
 function setupDatabase(
   getMainWindow: () => BrowserWindow | null
-): { projectRepo: ProjectRepo; connRepo: ConnectionRepo } {
+): { projectRepo: ProjectRepo; connRepo: ConnectionRepo; logSourceRepo: LogSourceRepo } {
   const dbPath = join(app.getPath('userData'), 'data.db');
   // 개발 시 migrations는 프로젝트 루트 기준. 빌드 후에는 extraResources 처리 별도 필요.
   const migrationsDir = is.dev
@@ -72,6 +74,7 @@ function setupDatabase(
   const connRepo = new ConnectionRepo(db);
   const historyRepo = new QueryHistoryRepo(db);
   const sessionRepo = new SessionRepo(db);
+  const logSourceRepo = new LogSourceRepo(db);
   registerProjectHandlers(projectRepo);
   registerConnectionHandlers(connRepo, projectRepo);
   registerDbViewerHandlers(connRepo, historyRepo, getMainWindow);
@@ -80,7 +83,8 @@ function setupDatabase(
   registerWebStateHandlers();
   registerGitHandlers(projectRepo);
   registerMessageHandlers(sessionRepo);
-  return { projectRepo, connRepo };
+  registerLogHandlers(logSourceRepo);
+  return { projectRepo, connRepo, logSourceRepo };
 }
 
 app.whenReady().then(async () => {
@@ -111,7 +115,7 @@ app.whenReady().then(async () => {
   const getMainWindow = (): BrowserWindow | null => mainWinRef;
 
   // DB 초기화 + 도메인 IPC 등록
-  const { projectRepo, connRepo } = setupDatabase(getMainWindow);
+  const { projectRepo, connRepo, logSourceRepo } = setupDatabase(getMainWindow);
 
   // keytar 마이그레이션 (DB 초기화 후 — connection IDs 알아야 함)
   void (async (): Promise<void> => {
@@ -126,6 +130,7 @@ app.whenReady().then(async () => {
   registerMcpToolHandlers({
     projectRepo,
     connRepo,
+    logSourceRepo,
     getMainWindow
   });
   await startMcpServer();
@@ -152,6 +157,7 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   closeAllSessions();
   closeAllDrivers();
+  closeAllWatchers();
   stopMcpServer();
   closeDatabase();
   if (process.platform !== 'darwin') {

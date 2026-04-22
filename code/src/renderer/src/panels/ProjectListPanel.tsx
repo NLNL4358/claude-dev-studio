@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Settings, FileText, Trash2 } from 'lucide-react';
+import { Plus, Settings, Trash2 } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import { useProjectStore } from '@renderer/stores/projectStore';
 import NewProjectModal from '@renderer/components/NewProjectModal';
@@ -106,15 +106,6 @@ export default function ProjectListPanel(): JSX.Element {
           전역 설정
         </button>
         {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
-        <button
-          type="button"
-          disabled
-          title="v0.3+ 기획"
-          className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm text-app-text-muted opacity-50 cursor-not-allowed"
-        >
-          <FileText size={14} />
-          로그 뷰어 <span className="text-[10px] ml-auto">(준비 중)</span>
-        </button>
       </div>
     </aside>
   );

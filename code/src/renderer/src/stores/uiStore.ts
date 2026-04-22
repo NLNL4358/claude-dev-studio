@@ -9,7 +9,7 @@ import { create } from 'zustand';
  * 향후 확장: selectedFile (변경사항 탭), selectedConnection (DB 뷰어) 등.
  */
 
-export type TabKey = 'info' | 'db' | 'web' | 'mcp' | 'changes';
+export type TabKey = 'info' | 'db' | 'logs' | 'web' | 'mcp' | 'changes';
 
 interface UiState {
   activeTab: TabKey;
