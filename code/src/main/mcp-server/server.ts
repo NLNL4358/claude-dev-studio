@@ -76,7 +76,9 @@ server.registerTool(
   {
     description: '본 앱의 중앙 패널 탭을 전환 (사용자 화면 변경)',
     inputSchema: {
-      key: z.enum(['info', 'db', 'web', 'mcp', 'changes']).describe('전환할 탭')
+      key: z
+        .enum(['info', 'db', 'logs', 'web', 'mcp', 'changes'])
+        .describe('전환할 탭')
     }
   },
   async ({ key }) => {

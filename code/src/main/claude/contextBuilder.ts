@@ -62,8 +62,9 @@ export function buildSystemPrompt(project: Project, connections: DbConnection[])
 
   lines.push('');
   lines.push('## 본 앱(claude-studio)에서 사용자가 볼 수 있는 탭');
-  lines.push('- 정보: 프로젝트 메타데이터/DB 연결 편집');
+  lines.push('- 정보: 프로젝트 메타데이터/DB 연결/로그 소스 편집');
   lines.push('- DB 뷰어: 테이블 트리, SQL 에디터, 쿼리 히스토리');
+  lines.push('- 로그 뷰어: 등록된 로그 소스의 라이브 tail (좌측 소스 목록 / 우측 라이브 스트림 + 필터/pause/autoscroll)');
   lines.push(`- 웹뷰어: 내장 브라우저${project.defaultWebUrl ? ` (기본 ${project.defaultWebUrl})` : ''}`);
   lines.push('- MCP 대시보드: MCP 서버 상태 + Claude CLI 진단');
   lines.push('- 변경사항: git diff + 파일 단위 롤백 (당신이 친 코드 변경을 사용자가 검토)');

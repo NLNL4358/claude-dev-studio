@@ -1,5 +1,12 @@
-import { writeFileSync, readFileSync, existsSync, copyFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  copyFileSync,
+  readdirSync,
+  unlinkSync
+} from 'node:fs';
+import { basename, join } from 'node:path';
 import type { DbConnection, DbType } from '@shared/types';
 import { PLAYWRIGHT_MCP_VERSION } from '@main/utils/playwrightWarmup';
 
@@ -144,8 +151,10 @@ export function writeConfigFiles(
   const envPath = join(targetDir, '.env');
   const mcpPath = join(targetDir, '.mcp.json');
 
-  // 기존 파일 백업
+  // 기존 파일 백업 — 옛 백업들 정리 후 1개만 유지 (PORT/TOKEN이 매번 바뀌어
+  // 매 세션 시작 시 .mcp.json이 갱신되므로, 무한 누적 방지)
   if (existsSync(mcpPath)) {
+    cleanupOldBackups(targetDir);
     const ts = Date.now();
     copyFileSync(mcpPath, `${mcpPath}.backup-${ts}`);
   }
@@ -202,14 +211,41 @@ export function writeConfigFiles(
   return { envPath, mcpPath };
 }
 
+/** 옛 .mcp.json.backup-* 파일들을 모두 삭제 (1개도 안 남김 — 새로 만들기 직전 호출) */
+function cleanupOldBackups(dir: string): void {
+  try {
+    const entries = readdirSync(dir);
+    for (const name of entries) {
+      if (name.startsWith('.mcp.json.backup-')) {
+        try {
+          unlinkSync(join(dir, name));
+        } catch {
+          /* 권한 등 — 무시 */
+        }
+      }
+    }
+  } catch {
+    /* readdir 실패 — 무시 */
+  }
+  void basename;
+}
+
 function ensureGitignore(dir: string): void {
   const gitignorePath = join(dir, '.gitignore');
+  // 본 앱이 자동 생성/덮어쓰기 하는 파일들 — git에 절대 들어가면 안 됨
+  const requiredPatterns = ['.env', '.mcp.json.backup-*'];
   if (existsSync(gitignorePath)) {
-    const content = readFileSync(gitignorePath, 'utf-8');
-    if (!content.includes('.env')) {
-      writeFileSync(gitignorePath, content + '\n.env\n', 'utf-8');
+    let content = readFileSync(gitignorePath, 'utf-8');
+    let changed = false;
+    for (const pat of requiredPatterns) {
+      if (!content.includes(pat)) {
+        if (!content.endsWith('\n')) content += '\n';
+        content += pat + '\n';
+        changed = true;
+      }
     }
+    if (changed) writeFileSync(gitignorePath, content, 'utf-8');
   } else {
-    writeFileSync(gitignorePath, '.env\n', 'utf-8');
+    writeFileSync(gitignorePath, requiredPatterns.join('\n') + '\n', 'utf-8');
   }
 }
