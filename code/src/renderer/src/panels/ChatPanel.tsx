@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Send, Bot, User, Play, Square, Loader2 } from 'lucide-react';
+import { Send, Bot, User, Loader2, X as CloseIcon } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
+import {
+  useChatSessionStore,
+  selectChatSessions,
+  selectActiveSessionId
+} from '@renderer/stores/chatSessionStore';
+import SessionSwitcher from './SessionSwitcher';
+import SessionHistoryDrawer from './SessionHistoryDrawer';
 
 /**
  * 오른쪽 Claude 채팅 패널 (03-UI_설계.md §5)
- * Claude Code CLI 세션과 연동.
+ * Phase 26: 다중 세션 지원 — 활성 sessionId가 chatSessionStore에서 옴.
  */
 
 interface ChatMessage {
@@ -15,14 +22,12 @@ interface ChatMessage {
   timestamp: number;
 }
 
-/** ms timestamp 기반 + 랜덤 suffix로 같은 ms에서도 고유 보장 */
 let _seq = 0;
 function uniqueId(): string {
   _seq = (_seq + 1) % 1_000_000;
   return `${Date.now()}-${_seq}`;
 }
 
-/** 토큰 수 포맷: 1234 → 1.2K, 1234567 → 1.2M */
 function formatTokens(n: number): string {
   if (n < 1000) return String(n);
   if (n < 1_000_000) {
@@ -35,45 +40,61 @@ function formatTokens(n: number): string {
 
 export default function ChatPanel(): JSX.Element {
   const active = useProjectStore(selectActiveProject);
+  const sessions = useChatSessionStore(selectChatSessions(active?.id ?? null));
+  const activeSessionId = useChatSessionStore(selectActiveSessionId(active?.id ?? null));
+  const loadSessions = useChatSessionStore((s) => s.load);
+  const setActiveSession = useChatSessionStore((s) => s.setActive);
+  const createSession = useChatSessionStore((s) => s.create);
+  const renameSession = useChatSessionStore((s) => s.rename);
+  const endSession = useChatSessionStore((s) => s.end);
+  const markEnded = useChatSessionStore((s) => s.markEnded);
+  const markAlive = useChatSessionStore((s) => s.markAlive);
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [alive, setAlive] = useState(false);
   const [starting, setStarting] = useState(false);
   const [waiting, setWaiting] = useState(false);
-  const [usage, setUsage] = useState<{ totalInput: number; totalOutput: number; lastInput: number; lastOutput: number } | null>(null);
+  const [usage, setUsage] = useState<{
+    totalInput: number;
+    totalOutput: number;
+    lastInput: number;
+    lastOutput: number;
+  } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
   const bufferRef = useRef('');
   const sessionIdRef = useRef<string | null>(null);
   const streamingIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  // 응답 진행 상태 — 사용자 메시지 보낸 직후 true, onUsage/onError/onExit에서 false.
-  // waiting과 달리 첫 chunk가 와도 false로 떨어지지 않음 (도구 호출 사이의 침묵을 감지하기 위함).
   const respondingRef = useRef(false);
   const [responding, setResponding] = useState(false);
-  // 마지막 chunk 도착 시각 — 도구 호출 사이의 침묵 구간(>800ms) 동안 "생각 중" indicator 표시
   const lastChunkAtRef = useRef<number>(0);
   const [lastChunkAt, setLastChunkAt] = useState<number>(0);
   const [, forceTick] = useState(0);
-  // Phase 18: 영속화 — usage 이벤트(응답 종료 시점) 핸들러에서 active를 참조하기 위해 ref로 보관
   const activeProjectIdRef = useRef<string | null>(null);
 
-  const sessionId = active ? `session-${active.id}` : null;
   const cwd = active?.codePathBackend ?? active?.codePathFrontend ?? null;
 
   useEffect(() => {
     activeProjectIdRef.current = active?.id ?? null;
   }, [active?.id]);
 
+  // 프로젝트 활성화 시 세션 목록 로드
+  useEffect(() => {
+    if (!active) return;
+    void loadSessions(active.id);
+  }, [active?.id, loadSessions]);
+
   // 스트림 이벤트 바인딩 (한 번만)
   useEffect(() => {
     window.api.claude.onStream((sid, text) => {
       if (sid !== sessionIdRef.current) return;
-      // 마지막 chunk 시각 갱신 — UI에서 "생각 중" indicator 표시 판단용
       lastChunkAtRef.current = Date.now();
       setLastChunkAt(lastChunkAtRef.current);
       bufferRef.current += text;
       const streamId = streamingIdRef.current ?? `streaming-${uniqueId()}`;
       streamingIdRef.current = streamId;
-      // 메시지 목록에서 현재 응답의 assistant 메시지 갱신 (스트리밍 청크 병합)
       setMessages((prev) => {
         const last = prev[prev.length - 1];
         if (last?.role === 'assistant' && last.id === streamId) {
@@ -86,21 +107,14 @@ export default function ChatPanel(): JSX.Element {
       });
     });
 
-    window.api.claude.onExit((sid, code) => {
+    window.api.claude.onExit((sid) => {
+      const projectId = activeProjectIdRef.current;
+      if (projectId) markEnded(projectId, sid);
       if (sid !== sessionIdRef.current) return;
       setAlive(false);
       setWaiting(false);
       respondingRef.current = false;
       setResponding(false);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `sys-${uniqueId()}`,
-          role: 'system',
-          content: `세션 종료 (코드: ${code})`,
-          timestamp: Date.now()
-        }
-      ]);
     });
 
     window.api.claude.onUsage((sid, u) => {
@@ -114,7 +128,6 @@ export default function ChatPanel(): JSX.Element {
       setWaiting(false);
       respondingRef.current = false;
       setResponding(false);
-      // Phase 18: 응답 완료 시점에 누적된 assistant 메시지를 DB에 영속화
       const projectId = activeProjectIdRef.current;
       const finalContent = bufferRef.current;
       if (projectId && finalContent) {
@@ -139,18 +152,17 @@ export default function ChatPanel(): JSX.Element {
         }
       ]);
     });
-  }, []);
+  }, [markEnded]);
 
-  // 프로젝트 전환 시 세션 교체 + 영속된 메시지 로드 (Phase 18)
+  // 활성 세션 변경 시 메시지 로드 + alive 확인 + usage 초기화
   useEffect(() => {
-    sessionIdRef.current = sessionId;
+    sessionIdRef.current = activeSessionId;
     bufferRef.current = '';
     streamingIdRef.current = null;
-    if (sessionId) {
-      // 영속 메시지 로드 (user/assistant만 저장됨, system 메시지는 transient)
-      void window.api.messages.list(sessionId).then((dbMsgs) => {
-        // race: 다른 sessionId로 이미 전환됐다면 무시
-        if (sessionIdRef.current !== sessionId) return;
+    setUsage(null);
+    if (activeSessionId) {
+      void window.api.messages.list(activeSessionId).then((dbMsgs) => {
+        if (sessionIdRef.current !== activeSessionId) return;
         setMessages(
           dbMsgs.map((m) => ({
             id: m.id,
@@ -160,77 +172,80 @@ export default function ChatPanel(): JSX.Element {
           }))
         );
       });
-      window.api.claude.status(sessionId).then(({ alive: a }) => setAlive(a));
+      void window.api.claude.status(activeSessionId).then(({ alive: a }) => setAlive(a));
     } else {
       setMessages([]);
       setAlive(false);
     }
-  }, [sessionId]);
+  }, [activeSessionId]);
 
   // 자동 스크롤
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages]);
 
-  // responding 중인데 chunk가 안 오는 침묵 구간 동안 매 500ms 리렌더 (생각 중 indicator를 자연스럽게)
+  // 생각 중 indicator 갱신용 틱
   useEffect(() => {
     if (!responding) return;
     const t = setInterval(() => forceTick((x) => x + 1), 500);
     return () => clearInterval(t);
   }, [responding]);
 
-  const handleStart = useCallback(async () => {
-    if (!sessionId || !active || alive || starting) return;
+  const handleStart = useCallback(async (): Promise<boolean> => {
+    if (!activeSessionId || !active) return false;
+    if (alive) return true;
+    if (starting) return false;
     setStarting(true);
     try {
-      const res = await window.api.claude.start(sessionId, active.id);
+      const res = await window.api.claude.start(activeSessionId, active.id);
       if (res.ok) {
         setAlive(true);
-        // 기존 영속 메시지는 보존하고 시스템 메시지는 append (overwrite하지 않음)
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `sys-${uniqueId()}`,
-            role: 'system',
-            content: `Claude 세션 시작 — 프로젝트 "${active.name}" 컨텍스트가 자동 주입됩니다.`,
-            timestamp: Date.now()
-          }
-        ]);
-      } else {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `err-${uniqueId()}`,
-            role: 'system',
-            content: `세션 시작 실패: ${res.error ?? '알 수 없는 오류'}`,
-            timestamp: Date.now()
-          }
-        ]);
+        markAlive(active.id, activeSessionId);
+        return true;
       }
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${uniqueId()}`,
+          role: 'system',
+          content: `세션 시작 실패: ${res.error ?? '알 수 없는 오류'}`,
+          timestamp: Date.now()
+        }
+      ]);
+      return false;
     } finally {
       setStarting(false);
     }
-  }, [sessionId, active, alive, starting]);
+  }, [activeSessionId, active, alive, starting, markAlive]);
 
-  // textarea 클릭/포커스 시 자동 세션 시작 (UX: 사용자가 입력하려는 의도 = 세션 필요)
   const handleFocusInput = useCallback((): void => {
-    if (!alive && !starting && cwd && sessionId && active) {
+    if (!alive && !starting && cwd && activeSessionId && active) {
       void handleStart();
     }
-  }, [alive, starting, cwd, sessionId, active, handleStart]);
+  }, [alive, starting, cwd, activeSessionId, active, handleStart]);
 
-  const handleStop = useCallback(async () => {
-    if (!sessionId) return;
-    await window.api.claude.stop(sessionId);
+  const handleEndCurrent = useCallback(async (): Promise<void> => {
+    if (!activeSessionId || !active) return;
+    await endSession(active.id, activeSessionId);
     setAlive(false);
-  }, [sessionId]);
+  }, [activeSessionId, active, endSession]);
 
-  const handleSend = useCallback(async () => {
-    if (!input.trim() || !sessionId || !alive || waiting || !active) return;
+  const handleCreate = useCallback(async (): Promise<void> => {
+    if (!active) return;
+    await createSession(active.id);
+    // 새 세션은 store에서 자동으로 활성으로 설정됨
+  }, [active, createSession]);
+
+  const handleSend = useCallback(async (): Promise<void> => {
+    if (!input.trim() || !activeSessionId || !active || waiting) return;
+    if (!alive) {
+      // X 종료 후 다시 send → 자동 resume (handleStart가 ok면 main 쪽 sessions Map에 등록됨)
+      const started = await handleStart();
+      if (!started) return;
+    }
     const text = input.trim();
     setInput('');
     bufferRef.current = '';
-    // 새 응답이 시작되면 새 streaming id 부여 (이전 응답의 id와 분리)
     streamingIdRef.current = null;
     setWaiting(true);
     respondingRef.current = true;
@@ -238,60 +253,68 @@ export default function ChatPanel(): JSX.Element {
     lastChunkAtRef.current = Date.now();
     setLastChunkAt(lastChunkAtRef.current);
 
+    // 첫 메시지면 세션 이름 자동 생성 (title 비어있을 때만)
+    const session = sessions.find((s) => s.id === activeSessionId);
+    if (session && !session.title) {
+      const autoTitle = text.length > 30 ? text.slice(0, 30) + '…' : text;
+      void renameSession(active.id, activeSessionId, autoTitle);
+    }
+
     setMessages((prev) => [
       ...prev,
       { id: `user-${uniqueId()}`, role: 'user', content: text, timestamp: Date.now() }
     ]);
 
-    // Phase 18: 사용자 메시지를 즉시 영속화 (응답 실패해도 보존)
-    void window.api.messages.append(sessionId, active.id, 'user', text);
-
-    await window.api.claude.send(sessionId, text);
-  }, [input, sessionId, alive, waiting, active]);
+    void window.api.messages.append(activeSessionId, active.id, 'user', text);
+    await window.api.claude.send(activeSessionId, text);
+  }, [
+    input,
+    activeSessionId,
+    active,
+    alive,
+    waiting,
+    sessions,
+    renameSession,
+    handleStart
+  ]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      void handleSend();
     }
   };
 
   return (
     <aside className="flex h-full flex-col bg-app-bg-secondary border-l border-white/5">
-      {/* 상단 */}
-      <div className="p-3 border-b border-white/5 flex items-center justify-between">
+      {/* 라벨 헤더 */}
+      <div className="px-3 py-1.5 border-b border-white/5 flex items-center justify-between">
         <span className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">
           Claude Code
         </span>
-        <div className="flex items-center gap-1">
-          {alive ? (
-            <button
-              type="button"
-              onClick={handleStop}
-              className="p-1 rounded hover:bg-app-danger/20 text-app-danger text-xs"
-              title="세션 중지"
-            >
-              <Square size={12} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleStart}
-              disabled={!cwd}
-              className="p-1 rounded hover:bg-app-success/20 text-app-success text-xs disabled:opacity-30"
-              title={cwd ? '세션 시작' : '코드 경로를 먼저 설정하세요'}
-            >
-              <Play size={12} />
-            </button>
-          )}
-          <span
-            className={cn(
-              'h-2 w-2 rounded-full ml-1',
-              alive ? 'bg-app-success' : 'bg-app-text-muted'
-            )}
-          />
-        </div>
+        {alive && (
+          <button
+            type="button"
+            onClick={handleEndCurrent}
+            className="p-0.5 rounded hover:bg-app-warning/15 text-app-text-muted hover:text-app-warning text-xs flex items-center gap-1"
+            title="이 세션의 CLI 종료 (history 보존)"
+          >
+            <CloseIcon size={11} />
+            세션 종료
+          </button>
+        )}
       </div>
+
+      {/* 세션 스위처 */}
+      {active ? (
+        <SessionSwitcher
+          projectId={active.id}
+          activeSessionId={activeSessionId}
+          onPickSession={(id) => setActiveSession(active.id, id)}
+          onCreateSession={handleCreate}
+          onOpenHistory={() => setHistoryOpen(true)}
+        />
+      ) : null}
 
       {/* 메시지 */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3">
@@ -300,25 +323,23 @@ export default function ChatPanel(): JSX.Element {
             프로젝트를 선택하세요.
           </div>
         )}
-        {active && messages.length === 0 && !alive && (
-          <div className="text-xs text-app-text-muted text-center py-8">
-            {cwd ? (
-              <>아래 입력창을 클릭하면 Claude 세션이 자동 시작됩니다.</>
-            ) : (
-              <p className="text-app-warning">
-                ⚠ "정보" 탭에서 코드 경로를 먼저 설정해야 합니다.
-              </p>
-            )}
+        {active && sessions.length === 0 && (
+          <div className="text-xs text-app-text-muted text-center py-8 space-y-3">
+            <div>아직 세션이 없습니다.</div>
+            <button
+              type="button"
+              onClick={handleCreate}
+              className="btn-primary text-xs mx-auto"
+            >
+              + 새 세션 만들기
+            </button>
           </div>
         )}
         {(() => {
-          // responding 중에 마지막 chunk로부터 600ms 이상 침묵 = 도구 호출/사고 중 = 생각 중 표시
           const sinceChunk = Date.now() - lastChunkAt;
           const isThinkingNow = responding && sinceChunk > 600;
-          // 응답 중이지만 아직 어떤 chunk도 안 왔거나, 마지막 메시지가 user면 → placeholder bubble
           const last = messages[messages.length - 1];
-          const needsPlaceholder =
-            responding && (!last || last.role === 'user');
+          const needsPlaceholder = responding && (!last || last.role === 'user');
           return (
             <>
               {messages.map((msg, i) => {
@@ -346,7 +367,7 @@ export default function ChatPanel(): JSX.Element {
         })()}
       </div>
 
-      {/* 입력 영역 (상단 로딩 인디케이터 + 텍스트영역) */}
+      {/* 입력 영역 */}
       <div className="border-t border-white/5">
         {(waiting || starting || usage) && (
           <div className="px-3 py-1.5 border-b border-white/5 text-[10px] text-app-text-muted flex items-center gap-1.5 bg-app-accent/5">
@@ -371,8 +392,12 @@ export default function ChatPanel(): JSX.Element {
               onKeyDown={handleKeyDown}
               onFocus={handleFocusInput}
               placeholder={
-                !cwd
+                !active
+                  ? '프로젝트를 선택하세요'
+                  : !cwd
                   ? '코드 경로를 먼저 설정하세요'
+                  : !activeSessionId
+                  ? '+ 버튼으로 세션을 만드세요'
                   : starting
                   ? '세션 시작 중...'
                   : waiting
@@ -380,13 +405,13 @@ export default function ChatPanel(): JSX.Element {
                   : '메시지 입력... (Enter로 전송)'
               }
               rows={3}
-              disabled={!cwd || waiting}
+              disabled={!cwd || !activeSessionId || waiting}
               className="input-chat"
             />
             <button
               type="button"
               onClick={handleSend}
-              disabled={!alive || !input.trim() || waiting || starting}
+              disabled={!activeSessionId || !input.trim() || waiting || starting}
               className="p-2 bg-app-accent text-white rounded-md hover:bg-app-accent/90 disabled:opacity-60 transition-colors"
               aria-label="전송"
             >
@@ -399,6 +424,18 @@ export default function ChatPanel(): JSX.Element {
           </div>
         </div>
       </div>
+
+      {historyOpen && active && (
+        <SessionHistoryDrawer
+          projectId={active.id}
+          activeSessionId={activeSessionId}
+          onPickSession={(id) => {
+            setActiveSession(active.id, id);
+            setHistoryOpen(false);
+          }}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
     </aside>
   );
 }

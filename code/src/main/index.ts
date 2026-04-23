@@ -62,7 +62,12 @@ function createWindow(): BrowserWindow {
 
 function setupDatabase(
   getMainWindow: () => BrowserWindow | null
-): { projectRepo: ProjectRepo; connRepo: ConnectionRepo; logSourceRepo: LogSourceRepo } {
+): {
+  projectRepo: ProjectRepo;
+  connRepo: ConnectionRepo;
+  logSourceRepo: LogSourceRepo;
+  sessionRepo: SessionRepo;
+} {
   const dbPath = join(app.getPath('userData'), 'data.db');
   // 개발 시 migrations는 프로젝트 루트 기준. 빌드 후에는 extraResources 처리 별도 필요.
   const migrationsDir = is.dev
@@ -84,7 +89,7 @@ function setupDatabase(
   registerGitHandlers(projectRepo);
   registerMessageHandlers(sessionRepo);
   registerLogHandlers(logSourceRepo);
-  return { projectRepo, connRepo, logSourceRepo };
+  return { projectRepo, connRepo, logSourceRepo, sessionRepo };
 }
 
 app.whenReady().then(async () => {
@@ -115,7 +120,7 @@ app.whenReady().then(async () => {
   const getMainWindow = (): BrowserWindow | null => mainWinRef;
 
   // DB 초기화 + 도메인 IPC 등록
-  const { projectRepo, connRepo, logSourceRepo } = setupDatabase(getMainWindow);
+  const { projectRepo, connRepo, logSourceRepo, sessionRepo } = setupDatabase(getMainWindow);
 
   // keytar 마이그레이션 (DB 초기화 후 — connection IDs 알아야 함)
   void (async (): Promise<void> => {
@@ -138,7 +143,7 @@ app.whenReady().then(async () => {
   const win = createWindow();
   mainWinRef = win;
   if (win) {
-    registerClaudeHandlers(win, projectRepo, connRepo);
+    registerClaudeHandlers(win, projectRepo, connRepo, sessionRepo);
     registerClaudeAuthHandlers(win);
   }
 
@@ -147,7 +152,7 @@ app.whenReady().then(async () => {
       const w = createWindow();
       mainWinRef = w;
       if (w) {
-        registerClaudeHandlers(w, projectRepo, connRepo);
+        registerClaudeHandlers(w, projectRepo, connRepo, sessionRepo);
         registerClaudeAuthHandlers(w);
       }
     }

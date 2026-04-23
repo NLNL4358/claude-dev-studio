@@ -2,18 +2,16 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 
 /**
- * Claude Code CLI 세션.
+ * Claude Code CLI 세션 (Phase 26 — 다중 세션 모델).
  * 04-기능상세/Claude_채팅.md 참고.
  *
- * 구현 방식 (Phase 16 시점):
+ * 구현 방식:
  * - 인터랙티브 spawn은 stdin TTY가 아니라 자동으로 --print 모드로 fallback되어
- *   `Input must be provided either through stdin or as a prompt argument when using --print` 오류 발생.
- * - 그래서 메시지마다 `claude -p [-c] <prompt>` 단발 spawn 패턴으로 동작.
- * - `-c` (--continue): 같은 cwd의 가장 최근 대화를 자동 이어가기 → 두 번째 메시지부터 컨텍스트 유지.
- * - 첫 메시지는 -c 없이 새 세션으로 시작.
+ *   오류 발생 → 메시지마다 `claude -p` 단발 spawn 패턴.
+ * - claudeSessionId(UUID v4)로 세션 식별. 첫 send는 `--session-id <uuid>`, 이후는 `--resume <uuid>`.
+ * - 다중 세션은 bridge의 `sessions: Map<sessionId, ClaudeSession>` 으로 관리.
  *
- * 향후 (Phase 18+): `--input-format stream-json --output-format stream-json` 으로 long-running
- * 양방향 스트림 모드로 전환하면 매 메시지마다 spawn 비용을 줄일 수 있음.
+ * 향후: `--input-format stream-json` long-running 양방향 모드로 spawn 비용 절감 검토.
  */
 
 export interface ClaudeSessionEvents {
@@ -34,8 +32,17 @@ export interface ClaudeSessionOptions {
    * 사용자 메시지와 분리해서 옵션으로 전달해야 Claude가 시스템 컨텍스트로 인식.
    */
   appendSystemPromptFile?: string;
-  /** true면 첫 메시지부터 -c (--continue) 사용 → 같은 cwd의 이전 대화 이어가기 */
-  continuePrevious?: boolean;
+  /**
+   * Claude CLI 세션 ID (UUID v4) — 필수.
+   * - 첫 send: `--session-id <uuid>` 로 새 세션 생성.
+   * - 이후 send: `--resume <uuid>` 로 같은 세션 이어받음.
+   */
+  claudeSessionId: string;
+  /**
+   * true면 첫 send부터 `--resume <uuid>` 사용 (이미 한번이라도 spawn된 세션 재개).
+   * 앱 재시작 후 세션 이어쓰거나, X 버튼으로 종료된 세션을 다시 열 때.
+   */
+  resumeFromStart?: boolean;
   /** --mcp-config 로 명시할 .mcp.json 경로들 */
   mcpConfigPaths?: string[];
   /** --permission-mode 로 권한 모드 지정 (기본 'default') */
@@ -56,7 +63,7 @@ export class ClaudeSession extends EventEmitter {
 
   constructor(
     private readonly cwd: string,
-    private readonly options: ClaudeSessionOptions = {}
+    private readonly options: ClaudeSessionOptions
   ) {
     super();
   }
@@ -72,7 +79,8 @@ export class ClaudeSession extends EventEmitter {
   start(): void {
     if (this._alive) return;
     this._alive = true;
-    this.firstMessage = true;
+    // resumeFromStart=true면 첫 send도 --resume 사용 (이미 한 번이라도 spawn된 세션)
+    this.firstMessage = !this.options.resumeFromStart;
   }
 
   /**
@@ -91,9 +99,11 @@ export class ClaudeSession extends EventEmitter {
     }
 
     const args = ['-p', '--output-format=stream-json', '--verbose'];
-    // -c (--continue): 첫 메시지에도 옵션 켜져 있으면 사용 (앱 재시작 시 이어가기)
-    if (this.options.continuePrevious || !this.firstMessage) {
-      args.push('-c');
+    // Phase 26: 첫 send는 --session-id로 새 세션 생성, 이후는 --resume으로 이어받기
+    if (this.firstMessage) {
+      args.push(`--session-id=${this.options.claudeSessionId}`);
+    } else {
+      args.push(`--resume=${this.options.claudeSessionId}`);
     }
     // --add-dir: 추가 폴더 권한 (--option=value로 합쳐 shell quoting 안전화)
     for (const dir of this.options.addDirs ?? []) {
@@ -236,12 +246,13 @@ export class ClaudeSession extends EventEmitter {
   }
 
   /**
-   * 세션 종료. 다음 send부터는 새 대화로 시작 (firstMessage=true).
+   * 세션 종료. CLI 프로세스 kill + alive=false.
+   * claudeSessionId는 그대로 살아있으므로 다음 spawn에서 --resume 가능.
    */
   stop(): void {
     this.interrupt();
     this._alive = false;
-    this.firstMessage = true;
+    // firstMessage는 리셋 안 함 — 다음 spawn도 --resume 유지.
     // 사용자 의도 종료이므로 exit 이벤트 1회 발행 (UI에서 "세션 종료" 표시)
     this.emit('exit', 0);
   }

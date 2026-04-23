@@ -5,7 +5,7 @@ import type {
   DbConnection, DbConnectionCreateInput, DbConnectionUpdateInput, DbType,
   GitChangedFile, GitFileDiff, GitRepoInfo,
   ClaudeStatusInfo, ClaudeVerifyAuthResult,
-  ClaudeMessage, ClaudeMessageRole,
+  ClaudeMessage, ClaudeMessageRole, ClaudeSession,
   LogSource, LogSourceCreateInput, LogSourceUpdateInput,
   LogEntry, LogFile, LogTestResult, SshAuthMethod
 } from '@shared/types';
@@ -284,6 +284,25 @@ const api = {
       ipcRenderer.invoke('messages:append', sessionId, projectId, role, content),
     clear: (sessionId: string): Promise<number> =>
       ipcRenderer.invoke('messages:clear', sessionId)
+  },
+  // Phase 26: 다중 채팅 세션
+  sessions: {
+    /** 프로젝트의 모든 세션 + 활성 ID 목록 */
+    list: (
+      projectId: string
+    ): Promise<{ sessions: ClaudeSession[]; aliveIds: string[] }> =>
+      ipcRenderer.invoke('sessions:list', projectId),
+    /** 새 세션 row 생성 (UUID). 실제 CLI spawn은 첫 send 시점. */
+    create: (projectId: string, title: string | null = null): Promise<ClaudeSession> =>
+      ipcRenderer.invoke('sessions:create', projectId, title),
+    rename: (sessionId: string, title: string): Promise<boolean> =>
+      ipcRenderer.invoke('sessions:rename', sessionId, title),
+    /** "X 버튼" — CLI 종료, DB 보존 (history에서 다시 열기 가능) */
+    end: (sessionId: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('sessions:end', sessionId),
+    /** "완전 삭제" — CLI 종료 + DB 메시지/세션 row 삭제 */
+    delete: (sessionId: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('sessions:delete', sessionId)
   },
   git: {
     repoInfo: (projectId: string): Promise<GitRepoInfo> =>
