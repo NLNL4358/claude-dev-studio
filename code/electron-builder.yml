@@ -29,6 +29,13 @@ win:
       arch:
         - x64
   executableName: claude-studio
+  # 코드 서명 (self-signed) — Smart App Control / SmartScreen 통과용
+  # 사용자 PC에 D:\codesign.cer를 "신뢰할 수 있는 루트/게시자"에 설치해야 효과 발생
+  certificateFile: D:\codesign.pfx
+  certificatePassword: claude-studio
+  signingHashAlgorithms:
+    - sha256
+  signAndEditExecutable: true
 
 nsis:
   artifactName: ${name}-${version}-setup.${ext}

@@ -10,6 +10,7 @@ import {
   FileText
 } from 'lucide-react';
 import { useLogSourceStore } from '@renderer/stores/logSourceStore';
+import { useFocusOnMount } from '@renderer/hooks/useFocusOnMount';
 import type {
   LogSource,
   LogSourceType,
@@ -104,6 +105,7 @@ export default function LogSourceFormModal({
   const update = useLogSourceStore((s) => s.update);
   const test = useLogSourceStore((s) => s.test);
   const testSsh = useLogSourceStore((s) => s.testSsh);
+  const aliasInputRef = useFocusOnMount<HTMLInputElement>();
 
   const isEdit = !!existing;
   const [form, setForm] = useState<FormState>(() =>
@@ -255,6 +257,7 @@ export default function LogSourceFormModal({
           <label className="block">
             <span className="input-label">별칭 (한글 가능)</span>
             <input
+              ref={aliasInputRef}
               type="text"
               value={form.alias}
               onChange={(e) => setField('alias', e.target.value)}

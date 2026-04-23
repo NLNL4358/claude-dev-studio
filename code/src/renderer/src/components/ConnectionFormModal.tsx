@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, Plug, Save, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useConnectionStore } from '@renderer/stores/connectionStore';
+import { useFocusOnMount } from '@renderer/hooks/useFocusOnMount';
 import type { DbConnection, DbType, DbEnvironment, DbAccessMode } from '@shared/types';
 
 interface Props {
@@ -63,6 +64,7 @@ export default function ConnectionFormModal({
   const create = useConnectionStore((s) => s.create);
   const update = useConnectionStore((s) => s.update);
   const test = useConnectionStore((s) => s.test);
+  const aliasInputRef = useFocusOnMount<HTMLInputElement>();
 
   const isEdit = !!existing;
   const [form, setForm] = useState<FormState>(() =>
@@ -197,6 +199,7 @@ export default function ConnectionFormModal({
         <div className="modal-body">
           <Field label="별칭" required hint="이 연결을 부를 이름. 예: 내 개발 DB">
             <input
+              ref={aliasInputRef}
               type="text"
               value={form.alias}
               onChange={(e) => setField('alias', e.target.value)}

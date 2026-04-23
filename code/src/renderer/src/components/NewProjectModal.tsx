@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { X, Plus } from 'lucide-react';
+import { useFocusOnMount } from '@renderer/hooks/useFocusOnMount';
 
 interface Props {
   onClose: () => void;
@@ -9,11 +10,7 @@ interface Props {
 export default function NewProjectModal({ onClose, onSubmit }: Props): JSX.Element {
   const [name, setName] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+  const inputRef = useFocusOnMount<HTMLInputElement>();
 
   const handleSubmit = async (): Promise<void> => {
     const trimmed = name.trim();

@@ -74,3 +74,12 @@ temp/
 
 # Office lock files
 ~$*
+
+# ─── 배포물 (직접 만든 zip / 배포 폴더) ────
+claude-studio*.zip
+1차배포/
+테스트버전/
+배포/
+
+# 사용자 실수로 생긴 빈 파일
+/cd
