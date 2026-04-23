@@ -3,8 +3,21 @@ import type {
   LogSource,
   LogSourceCreateInput,
   LogSourceUpdateInput,
-  LogTestResult
+  LogTestResult,
+  SshAuthMethod
 } from '@shared/types';
+
+export interface TestSshInput {
+  host: string;
+  port: number;
+  username: string;
+  password?: string;
+  privateKeyPath?: string;
+  authMethod: SshAuthMethod;
+  remoteFolder: string;
+  filePattern: string;
+  existingId?: string;
+}
 
 interface LogSourceState {
   byProject: Record<string, LogSource[]>;
@@ -19,7 +32,8 @@ interface LogSourceState {
     patch: LogSourceUpdateInput
   ) => Promise<LogSource | null>;
   remove: (projectId: string, id: string) => Promise<void>;
-  test: (filePath: string, encoding: string) => Promise<LogTestResult>;
+  test: (folderPath: string, filePattern: string, encoding: string) => Promise<LogTestResult>;
+  testSsh: (input: TestSshInput) => Promise<LogTestResult>;
 }
 
 export const useLogSourceStore = create<LogSourceState>((set, get) => ({
@@ -57,8 +71,12 @@ export const useLogSourceStore = create<LogSourceState>((set, get) => ({
     await get().load(projectId);
   },
 
-  test: async (filePath, encoding) => {
-    return window.api.log.test(filePath, encoding);
+  test: async (folderPath, filePattern, encoding) => {
+    return window.api.log.test(folderPath, filePattern, encoding);
+  },
+
+  testSsh: async (input) => {
+    return window.api.log.testSsh(input);
   }
 }));
 

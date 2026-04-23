@@ -21,6 +21,7 @@ build/
 .vite/
 .turbo/
 release/
+*.tsbuildinfo
 
 # ─── electron-builder ────────────────────
 electron-builder-effective-config.yaml

@@ -262,7 +262,6 @@ npm run dist:win             # Windows .exe 빌드 (미검증)
 - 멀티라인 병합: 공백/탭 시작, `at xxx`, `Caused by:` 등 스택트레이스
 
 ### Beta v0.2 남은 항목
-- Phase 25-B: SSH 원격 tail (`ssh2` npm)
 - Phase 25-C: HTTP/Loki/Kibana
 - 톰캣 Eclipse Console → 파일 출력 가이드 추가 (`log4j2.xml` 절대 경로 변경법)
 - 또는 본 앱 직접 프로세스 spawn + stdout 캡처 기능 (Phase 25-D)
@@ -273,4 +272,75 @@ npm run dist:win             # Windows .exe 빌드 (미검증)
 - 새 npm 의존성 없음 (fs/readline/path 모두 Node 내장)
 - LogWatcher: fs.watch + 5초 polling 이중 감지 (메모장 rename 패턴 안전망)
 - 모든 로그 도구는 읽기 전용 — write/append/delete 절대 없음
+
+---
+
+## 2026-04-23 세션 — Phase 25-B SSH + Phase 25-B-folder 폴더 모델 재설계
+
+### 한 줄 요약
+운영 톰캣 시연 → "단일 파일" 모델이 회전·다중 파일 환경에 맞지 않음 발견. **로그 연결 = 폴더** 모델로 재설계 (DB 인스턴스 → 안에 여러 테이블 패턴과 동일).
+
+### 결정사항 / 의도
+- **로그 연결 = 폴더 1개** (1단계, 서브폴더 없음). 폴더 안 여러 파일을 한 곳에서 본다 — 톰캣 catalina.YYYY-MM-DD.log 매일 회전 자연 해결.
+- **활성 파일은 DB에 저장 안 함** — 사용자가 매번 좌측에서 클릭 (DB 뷰어가 활성 테이블을 저장 안 하는 것과 동일).
+- **포함할 파일 패턴** 모달 입력 (`*.log,*.txt,catalina.*` 등 콤마 분리 simple glob). 빈 = 모든 파일. 노이즈 제거용.
+- **UI = DB 뷰어 패턴**: 상단 활성 연결 셀렉트 + 좌측 파일 목록(mtime 내림차순+검색+🆕 배지) + 우측 활성 파일 라이브 tail.
+- **SSH 폴더 감지**: 5초 ls polling (`ls -la --time-style=+%s`). inotifywait는 v2 검토.
+- **활성 파일 라이브**: 기존 `LogWatcher` / `LogSshWatcher` 그대로 재사용 — "어떤 파일을 tail할지"가 사용자 선택으로 바뀜.
+- **마이그레이션 없음** — 옛 단일 파일 등록(1~2건)은 사용자 재등록.
+
+### 완성 작업
+
+| 영역 | 파일 |
+|------|------|
+| 마이그레이션 | `db/migrations/004_log_sources_folder.sql` (folder_path/remote_folder_path/file_pattern 컬럼 추가) |
+| 타입 | `shared/types.ts` LogSource에 폴더 필드 + LogFile 신규 + LogTestResult.files/previewFile |
+| Repo | `db/repos/logSourceRepo.ts` 새 컬럼 CRUD |
+| 로컬 폴더 watcher | `main/log/folderWatcher.ts` (fs.watch + 5초 polling + diff 스냅샷 + 'files' emit) |
+| SSH 폴더 watcher | `main/log/sshFolderWatcher.ts` (ssh2 + 5초 polling + ls 파싱 + 자동 재연결) + `sshTestFolder()` |
+| 파일 패턴 매칭 | `main/log/filePattern.ts` (콤마 분리 simple glob → regex, `*` `?` 만) |
+| 서비스 | `main/log/logService.ts` 전면 리팩토링 — 폴더 구독(subscribeFolder) + 파일 구독(subscribeFile) 분리, 활성 파일 키 `${sourceId}::${fileName}` |
+| IPC | `ipc/logHandlers.ts` 13개 채널 (log:list-files / log:subscribe-file 신규, 기존 채널에 fileName 인자 추가) |
+| Preload | `window.api.log.{listFiles, subscribeFile, unsubscribeFile, onFolderChanged}` 신규, 기존 stream/error 시그니처에 fileName |
+| Store | `stores/logSourceStore.ts` (testSsh 시그니처: remotePath → remoteFolder + filePattern) |
+| 모달 | `components/LogSourceFormModal.tsx` (folderPath/remoteFolderPath/filePattern 입력, [연결 테스트] → 폴더 안 파일 목록 + 가장 최근 파일 미리보기) |
+| 정보 탭 | `ProjectInfoView.tsx` 로그 연결 표시 (folderPath + 파일 패턴) |
+| 본체 뷰 | `workspaces/LogViewerView.tsx` 전면 재구조 — 상단 연결 셀렉트, 좌측 파일 목록(mtime+🆕), 우측 활성 파일 라이브 |
+| MCP 도구 | `log_list_files` 신규 + `log_tail/search/get_around`에 `fileName` 인자 |
+| 시스템 프롬프트 | `claude/contextBuilder.ts` "폴더 안 파일 중 mtime 최신 선택" 가이드로 갱신 |
+
+### 핵심 함정 / 결정 메모
+
+- **활성 파일 식별**: 옛 ActiveStream은 sourceId 1개 키였음 → fileStreams Map 키를 `${sourceId}::${fileName}`로 바꾸고 broadcast에 fileName 동봉. preload onError는 폴더 에러(2-arg)와 파일 에러(3-arg)를 둘 다 받게 호환.
+- **fileName 검증**: `validateFileName()`로 path traversal 차단 (`/`, `\`, `..` 금지). 호출부는 LogService 안에서 일관 적용.
+- **SSH 단발 tail 안 함**: `tailFile()`가 SSH면 throw — 매번 SSH 연결+exec 비용 큼. Claude 도구가 활성 파일 분석 시 미리 subscribe한 backlog 활용 권장 (또는 v2에서 SSH 단발 캐시).
+- **dropSource 정리 보강**: 소스 삭제·업데이트 시 폴더 sub + sourceId 매칭 모든 fileStream 일괄 정리. 기존엔 단일 stream만 close했음.
+- **파일 패턴 디폴트 `*.log`**: 톰캣/일반 서버 99% 케이스 커버. 빈 칸 = 전체 (예외 케이스).
+- **🆕 배지**: 새 파일 등장 시 30초 동안 좌측에 표시. 5초마다 만료 정리.
+
+### 검증 시나리오 (다음 세션 첫 작업)
+
+1. **로컬 폴더**: `D:\temp\test-logs\` 만들고 a.log/b.log 채움 → [+ 연결 추가] → 폴더 모드 → 패턴 `*.log` → [연결 테스트] = 파일 2개 + 가장 최근 미리보기 → 저장 → 로그 뷰어에서 좌측 트리 + 우측 라이브
+2. **새 파일 감지**: PowerShell로 c.log 새로 만들기 → 좌측에 즉시 등장 + 🆕
+3. **SSH 폴더**: 옛 SSH 단일 파일 등록 [삭제] → 새 등록 (`/opt/tomcat/logs` + 패턴 `*.log,*.txt`) → [연결 테스트] = catalina.* / access_log.* / manager.* 목록 → 가장 최근 catalina 클릭 → 우측 라이브
+4. **Claude MCP**: "운영 톰캣 폴더에 파일 뭐 있어?" → log_list_files → "오늘 catalina ERROR 찾아줘" → log_list_files → 가장 최근 mtime → log_search
+5. **자동 회전 (자정)**: 새 catalina 파일 자동 등장 + Claude가 log_list_files로 최신 파일 자동 선택
+
+### 비범위 (이번 plan에서 안 함)
+- 서브폴더 재귀 (1단계만)
+- 자동 활성 파일 전환 (회전 시 — 사용자가 좌측 새 파일 클릭)
+- inotifywait 기반 SSH 실시간 감지 (polling만)
+- 복잡한 glob (`**`, `[abc]`, `{a,b}`)
+- 숨김 파일 표시 토글
+- 다중 활성 파일 (한 번에 여러 파일 라이브 합치기)
+- 옛 file_path/remote_file_path 컬럼 drop (스키마 정리는 v2)
+
+### 실행 환경 메모 (갱신)
+- 신규 파일: `main/log/folderWatcher.ts`, `main/log/sshFolderWatcher.ts`, `main/log/filePattern.ts`, `db/migrations/004_log_sources_folder.sql`
+- typecheck 통과 (node + web 양쪽). lint 미실행 (시간 소모) — 다음 세션에서 가능.
+- 새 npm 의존성 없음 (ssh2는 25-B에서 이미 추가).
+- IPC 채널 추가: `log:list-files` `log:subscribe-file` `log:unsubscribe-file` `log:folder-changed`
+- IPC 채널 의미 변경: `log:subscribe`(폴더 구독, backlog=LogFile[]), `log:tail/search/get-around`(fileName 인자)
+- MCP 도구 추가: `log_list_files`. 기존 `log_tail/search/get_around`에 fileName 인자
+- 활성 파일 1개당 watcher 1개 (다중 윈도우는 참조 카운트). 폴더 watcher도 동일.
 

@@ -45,6 +45,14 @@ export default function ChatPanel(): JSX.Element {
   const sessionIdRef = useRef<string | null>(null);
   const streamingIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // 응답 진행 상태 — 사용자 메시지 보낸 직후 true, onUsage/onError/onExit에서 false.
+  // waiting과 달리 첫 chunk가 와도 false로 떨어지지 않음 (도구 호출 사이의 침묵을 감지하기 위함).
+  const respondingRef = useRef(false);
+  const [responding, setResponding] = useState(false);
+  // 마지막 chunk 도착 시각 — 도구 호출 사이의 침묵 구간(>800ms) 동안 "생각 중" indicator 표시
+  const lastChunkAtRef = useRef<number>(0);
+  const [lastChunkAt, setLastChunkAt] = useState<number>(0);
+  const [, forceTick] = useState(0);
   // Phase 18: 영속화 — usage 이벤트(응답 종료 시점) 핸들러에서 active를 참조하기 위해 ref로 보관
   const activeProjectIdRef = useRef<string | null>(null);
 
@@ -59,8 +67,9 @@ export default function ChatPanel(): JSX.Element {
   useEffect(() => {
     window.api.claude.onStream((sid, text) => {
       if (sid !== sessionIdRef.current) return;
-      // 첫 chunk 도착 = 응답 시작 → waiting 해제
-      setWaiting(false);
+      // 마지막 chunk 시각 갱신 — UI에서 "생각 중" indicator 표시 판단용
+      lastChunkAtRef.current = Date.now();
+      setLastChunkAt(lastChunkAtRef.current);
       bufferRef.current += text;
       const streamId = streamingIdRef.current ?? `streaming-${uniqueId()}`;
       streamingIdRef.current = streamId;
@@ -81,6 +90,8 @@ export default function ChatPanel(): JSX.Element {
       if (sid !== sessionIdRef.current) return;
       setAlive(false);
       setWaiting(false);
+      respondingRef.current = false;
+      setResponding(false);
       setMessages((prev) => [
         ...prev,
         {
@@ -101,6 +112,8 @@ export default function ChatPanel(): JSX.Element {
         lastOutput: u.output
       });
       setWaiting(false);
+      respondingRef.current = false;
+      setResponding(false);
       // Phase 18: 응답 완료 시점에 누적된 assistant 메시지를 DB에 영속화
       const projectId = activeProjectIdRef.current;
       const finalContent = bufferRef.current;
@@ -114,6 +127,8 @@ export default function ChatPanel(): JSX.Element {
     window.api.claude.onError((sid, error) => {
       if (sid !== sessionIdRef.current) return;
       setWaiting(false);
+      respondingRef.current = false;
+      setResponding(false);
       setMessages((prev) => [
         ...prev,
         {
@@ -156,6 +171,13 @@ export default function ChatPanel(): JSX.Element {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages]);
+
+  // responding 중인데 chunk가 안 오는 침묵 구간 동안 매 500ms 리렌더 (생각 중 indicator를 자연스럽게)
+  useEffect(() => {
+    if (!responding) return;
+    const t = setInterval(() => forceTick((x) => x + 1), 500);
+    return () => clearInterval(t);
+  }, [responding]);
 
   const handleStart = useCallback(async () => {
     if (!sessionId || !active || alive || starting) return;
@@ -211,6 +233,10 @@ export default function ChatPanel(): JSX.Element {
     // 새 응답이 시작되면 새 streaming id 부여 (이전 응답의 id와 분리)
     streamingIdRef.current = null;
     setWaiting(true);
+    respondingRef.current = true;
+    setResponding(true);
+    lastChunkAtRef.current = Date.now();
+    setLastChunkAt(lastChunkAtRef.current);
 
     setMessages((prev) => [
       ...prev,
@@ -285,9 +311,39 @@ export default function ChatPanel(): JSX.Element {
             )}
           </div>
         )}
-        {messages.map((msg) => (
-          <MessageBubble key={msg.id} role={msg.role} content={msg.content} />
-        ))}
+        {(() => {
+          // responding 중에 마지막 chunk로부터 600ms 이상 침묵 = 도구 호출/사고 중 = 생각 중 표시
+          const sinceChunk = Date.now() - lastChunkAt;
+          const isThinkingNow = responding && sinceChunk > 600;
+          // 응답 중이지만 아직 어떤 chunk도 안 왔거나, 마지막 메시지가 user면 → placeholder bubble
+          const last = messages[messages.length - 1];
+          const needsPlaceholder =
+            responding && (!last || last.role === 'user');
+          return (
+            <>
+              {messages.map((msg, i) => {
+                const isLastAssistant =
+                  msg.role === 'assistant' && i === messages.length - 1;
+                return (
+                  <MessageBubble
+                    key={msg.id}
+                    role={msg.role}
+                    content={msg.content}
+                    thinking={isLastAssistant && isThinkingNow}
+                  />
+                );
+              })}
+              {needsPlaceholder && (
+                <MessageBubble
+                  key="__thinking_placeholder__"
+                  role="assistant"
+                  content=""
+                  thinking
+                />
+              )}
+            </>
+          );
+        })()}
       </div>
 
       {/* 입력 영역 (상단 로딩 인디케이터 + 텍스트영역) */}
@@ -349,10 +405,12 @@ export default function ChatPanel(): JSX.Element {
 
 function MessageBubble({
   role,
-  content
+  content,
+  thinking = false
 }: {
   role: 'user' | 'assistant' | 'system';
   content: string;
+  thinking?: boolean;
 }): JSX.Element {
   if (role === 'system') {
     return (
@@ -364,14 +422,23 @@ function MessageBubble({
     <div className={cn('flex gap-2', isUser ? 'flex-row-reverse' : 'flex-row')}>
       <div
         className={cn(
-          'flex-shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[11px]',
-          isUser ? 'bg-app-accent/20 text-app-accent' : 'bg-white/5 text-app-text-primary'
+          'flex-shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[11px] relative',
+          isUser ? 'bg-app-accent/20 text-app-accent' : 'bg-white/5 text-app-text-primary',
+          thinking && !isUser && 'animate-pulse ring-1 ring-app-accent/40'
         )}
+        title={thinking ? '생각 중...' : undefined}
       >
         {isUser ? <User size={12} /> : <Bot size={12} />}
       </div>
       <div className={cn('flex-1', isUser ? 'message-bubble-user' : 'message-bubble-assistant')}>
         {content}
+        {thinking && !isUser && (
+          <span className="inline-flex items-center gap-0.5 ml-1 align-middle">
+            <span className="thinking-dot" style={{ animationDelay: '0ms' }} />
+            <span className="thinking-dot" style={{ animationDelay: '180ms' }} />
+            <span className="thinking-dot" style={{ animationDelay: '360ms' }} />
+          </span>
+        )}
       </div>
     </div>
   );

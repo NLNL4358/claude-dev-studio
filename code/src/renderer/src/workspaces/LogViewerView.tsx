@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   FileText,
+  Folder,
   Pause,
   Play,
   Search,
@@ -11,20 +12,27 @@ import {
 import { cn } from '@renderer/lib/utils';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
 import { useLogSourceStore, selectLogSources } from '@renderer/stores/logSourceStore';
-import type { LogEntry, LogLevel } from '@shared/types';
+import type { LogEntry, LogFile, LogLevel } from '@shared/types';
 
 /**
- * 로그 뷰어 (Phase 25-A).
- * 좌측: 등록된 로그 소스 목록
- * 우측: 활성 소스의 라이브 스트림 + 필터/pause/autoscroll
+ * 로그 뷰어 (Phase 25-B-folder).
+ *
+ * 모델: 1 연결 = 1 폴더. 안에 여러 파일.
+ *
+ * 레이아웃 (DB 뷰어 패턴):
+ * - 상단: 활성 연결 셀렉트
+ * - 좌측: 폴더 안 파일 목록 (mtime 내림차순, 검색)
+ * - 우측: 활성 파일의 라이브 tail (필터/정지/자동/지우기)
  *
  * 라이프사이클:
- * - 활성 소스 변경 시 unsubscribe(이전) + subscribe(새 것) → backlog 즉시 표시
- * - onStream 이벤트로 batch 도착 → entries에 append (최근 5000 cap)
- * - 컴포넌트 unmount 시 unsubscribe
+ * - 활성 연결 변경 → unsubscribeFolder(이전) + subscribeFolder(새 것). backlog는 LogFile[].
+ * - 좌측에서 파일 클릭 → unsubscribeFile(이전) + subscribeFile(새 것). backlog는 LogEntry[].
+ * - 폴더 변경 이벤트(log:folder-changed)로 좌측 트리 라이브 갱신.
+ * - 파일 변경 이벤트(log:stream)로 우측 라이브 라인 추가.
  */
 
 const MAX_RENDER = 5000;
+const NEW_FILE_BADGE_MS = 30_000;
 
 const LEVEL_CLASS: Record<LogLevel, string> = {
   TRACE: 'text-app-text-muted',
@@ -40,7 +48,15 @@ export default function LogViewerView(): JSX.Element {
   const sources = useLogSourceStore(selectLogSources(active?.id ?? null));
   const loadSources = useLogSourceStore((s) => s.load);
 
+  // 활성 연결 / 활성 파일
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
+  const [files, setFiles] = useState<LogFile[]>([]);
+  const [activeFileName, setActiveFileName] = useState<string | null>(null);
+  const [fileSearch, setFileSearch] = useState('');
+  /** 새 파일 등장 표시 — fileName → 등장 시각 */
+  const [newFileMarks, setNewFileMarks] = useState<Map<string, number>>(new Map());
+
+  // 우측 라이브 tail
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [paused, setPaused] = useState(false);
   const [autoscroll, setAutoscroll] = useState(true);
@@ -52,13 +68,16 @@ export default function LogViewerView(): JSX.Element {
   pausedRef.current = paused;
   const activeSourceIdRef = useRef<string | null>(null);
   activeSourceIdRef.current = activeSourceId;
+  const activeFileNameRef = useRef<string | null>(null);
+  activeFileNameRef.current = activeFileName;
 
-  // 프로젝트 활성화 시 소스 목록 로드 + 첫 소스 자동 선택
+  // 프로젝트 활성화 시 소스 목록 로드
   useEffect(() => {
     if (!active) return;
     void loadSources(active.id);
   }, [active?.id, loadSources]);
 
+  // 첫 연결 자동 선택
   useEffect(() => {
     if (sources.length === 0) {
       if (activeSourceId !== null) setActiveSourceId(null);
@@ -69,10 +88,29 @@ export default function LogViewerView(): JSX.Element {
     }
   }, [sources, activeSourceId]);
 
-  // 스트림 이벤트 바인딩 (한 번만 — pausedRef/activeSourceIdRef로 안에서 분기)
+  // 폴더 변경/스트림/오류 이벤트 — 한 번만 바인딩, ref로 분기
   useEffect(() => {
-    window.api.log.onStream((sourceId, batch) => {
+    window.api.log.onFolderChanged((sourceId, list) => {
       if (sourceId !== activeSourceIdRef.current) return;
+      setFiles((prev) => {
+        // 새 파일 감지 → 30초 동안 🆕 배지
+        const prevNames = new Set(prev.map((f) => f.name));
+        const additions = list.filter((f) => !prevNames.has(f.name)).map((f) => f.name);
+        if (additions.length > 0) {
+          setNewFileMarks((m) => {
+            const next = new Map(m);
+            const now = Date.now();
+            for (const n of additions) next.set(n, now);
+            return next;
+          });
+        }
+        return list;
+      });
+    });
+
+    window.api.log.onStream((sourceId, fileName, batch) => {
+      if (sourceId !== activeSourceIdRef.current) return;
+      if (fileName !== activeFileNameRef.current) return;
       if (pausedRef.current) return;
       setEntries((prev) => {
         const next = [...prev, ...batch];
@@ -80,8 +118,11 @@ export default function LogViewerView(): JSX.Element {
         return next;
       });
     });
-    window.api.log.onError((sourceId, message) => {
+
+    window.api.log.onError((sourceId, fileName, message) => {
       if (sourceId !== activeSourceIdRef.current) return;
+      // 폴더 에러는 fileName=null. 파일 에러는 활성 파일과 일치할 때만.
+      if (fileName !== null && fileName !== activeFileNameRef.current) return;
       if (message === '__TRUNCATED__') {
         setEntries([]);
         setError('파일이 truncate(또는 회전)되었습니다 — 새로 시작합니다.');
@@ -92,19 +133,31 @@ export default function LogViewerView(): JSX.Element {
     });
   }, []);
 
-  // 활성 소스 변경 시 unsubscribe(이전) → subscribe(새 것)
+  // 활성 연결 변경 → 폴더 구독
   useEffect(() => {
     if (!activeSourceId) {
+      setFiles([]);
+      setActiveFileName(null);
       setEntries([]);
       return;
     }
     let cancelled = false;
     setError(null);
+    setFiles([]);
+    setActiveFileName(null);
     setEntries([]);
     void window.api.log.subscribe(activeSourceId).then((res) => {
-      if (cancelled) return;
+      if (cancelled) {
+        console.log('[LogViewerView] subscribe cancelled before resolve');
+        return;
+      }
+      console.log('[LogViewerView] subscribe res', res);
       if (res.ok) {
-        setEntries(res.backlog);
+        setFiles(res.backlog);
+        // 가장 최근 mtime 파일 자동 선택
+        if (res.backlog.length > 0) {
+          setActiveFileName(res.backlog[0].name);
+        }
       } else {
         setError(res.error);
       }
@@ -116,6 +169,31 @@ export default function LogViewerView(): JSX.Element {
     };
   }, [activeSourceId]);
 
+  // 활성 파일 변경 → 파일 구독
+  useEffect(() => {
+    if (!activeSourceId || !activeFileName) {
+      setEntries([]);
+      return;
+    }
+    let cancelled = false;
+    setError(null);
+    setEntries([]);
+    void window.api.log.subscribeFile(activeSourceId, activeFileName).then((res) => {
+      if (cancelled) return;
+      if (res.ok) {
+        setEntries(res.backlog);
+      } else {
+        setError(res.error);
+      }
+    });
+    const sIdAtMount = activeSourceId;
+    const fNameAtMount = activeFileName;
+    return () => {
+      cancelled = true;
+      void window.api.log.unsubscribeFile(sIdAtMount, fNameAtMount);
+    };
+  }, [activeSourceId, activeFileName]);
+
   // 자동 스크롤
   useEffect(() => {
     if (!autoscroll) return;
@@ -123,15 +201,37 @@ export default function LogViewerView(): JSX.Element {
     if (el) el.scrollTop = el.scrollHeight;
   }, [entries, autoscroll]);
 
+  // 🆕 배지 자동 만료 (60초마다 정리)
+  useEffect(() => {
+    const t = setInterval(() => {
+      setNewFileMarks((m) => {
+        const now = Date.now();
+        let changed = false;
+        const next = new Map(m);
+        for (const [n, ts] of m) {
+          if (now - ts > NEW_FILE_BADGE_MS) {
+            next.delete(n);
+            changed = true;
+          }
+        }
+        return changed ? next : m;
+      });
+    }, 5000);
+    return () => clearInterval(t);
+  }, []);
+
   const handleClear = useCallback(() => {
     setEntries([]);
   }, []);
 
-  if (!active) {
-    return <div className="panel-empty">프로젝트를 선택하세요.</div>;
-  }
+  // 좌측 파일 검색 (정렬은 폴더 watcher가 mtime 내림차순으로 보내므로 그대로)
+  const visibleFiles = useMemo(() => {
+    if (!fileSearch.trim()) return files;
+    const q = fileSearch.toLowerCase();
+    return files.filter((f) => f.name.toLowerCase().includes(q));
+  }, [files, fileSearch]);
 
-  // 필터 적용
+  // 우측 라인 필터 (정규식)
   const filterRe = (() => {
     if (!filter.trim()) return null;
     try {
@@ -142,153 +242,231 @@ export default function LogViewerView(): JSX.Element {
   })();
   const visible = filterRe ? entries.filter((e) => filterRe.test(e.line)) : entries;
 
+  if (!active) {
+    return <div className="panel-empty">프로젝트를 선택하세요.</div>;
+  }
+
+  if (sources.length === 0) {
+    return (
+      <div className="panel-empty">
+        등록된 로그 연결이 없습니다 — "정보" 탭의 로그 연결 섹션에서 폴더를 추가하세요.
+      </div>
+    );
+  }
+
   return (
-    <div className="flex h-full">
-      {/* 좌측 — 소스 목록 */}
-      <aside className="w-56 border-r border-white/5 flex flex-col bg-app-bg-secondary">
-        <div className="px-3 py-2 border-b border-white/5">
-          <span className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">
-            로그 소스
-          </span>
-        </div>
-        <nav className="flex-1 overflow-y-auto py-1">
-          {sources.length === 0 ? (
-            <div className="text-xs text-app-text-muted px-3 py-3">
-              등록된 로그 소스가 없습니다.
-              <br />"정보" 탭에서 추가하세요.
+    <div className="flex flex-col h-full">
+      {/* 상단 — 활성 연결 셀렉트 */}
+      <div className="flex items-center gap-2 px-3 py-2 bg-app-bg-secondary border-b border-white/5">
+        <Folder size={14} className="text-app-text-muted flex-shrink-0" />
+        <span className="text-xs text-app-text-muted">로그 연결</span>
+        <select
+          value={activeSourceId ?? ''}
+          onChange={(e) => setActiveSourceId(e.target.value || null)}
+          className="bg-app-bg-tertiary border border-white/5 rounded px-2 py-1 text-xs flex-1 max-w-md focus:outline-none focus:border-app-accent/50"
+        >
+          {sources.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.alias} · {s.sourceType === 'local_file' ? '📁' : '🔗'}{' '}
+              {s.folderPath ?? s.remoteFolderPath ?? ''}
+              {s.filePattern && ` (${s.filePattern})`}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="flex flex-1 min-h-0">
+        {/* 좌측 — 파일 목록 */}
+        <aside className="w-72 border-r border-white/5 flex flex-col bg-app-bg-secondary">
+          <div className="px-2 py-1.5 border-b border-white/5">
+            <div className="flex items-center gap-1.5">
+              <Search size={12} className="text-app-text-muted flex-shrink-0" />
+              <input
+                type="text"
+                value={fileSearch}
+                onChange={(e) => setFileSearch(e.target.value)}
+                placeholder="파일 검색"
+                className="bg-app-bg-tertiary border border-white/5 rounded px-2 py-0.5 text-xs flex-1 min-w-0 focus:outline-none focus:border-app-accent/50"
+              />
             </div>
-          ) : (
-            sources.map((s) => {
-              const isActive = s.id === activeSourceId;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setActiveSourceId(s.id)}
-                  className={cn(
-                    'w-full flex items-start gap-2 px-3 py-2 text-left text-xs hover:bg-white/5 transition-colors',
-                    isActive && 'bg-app-accent/10 border-l-2 border-app-accent'
-                  )}
-                >
-                  <FileText
-                    size={14}
-                    className={isActive ? 'text-app-accent flex-shrink-0' : 'text-app-text-muted flex-shrink-0'}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-app-text-primary truncate font-medium">{s.alias}</div>
-                    <div className="text-[10px] text-app-text-muted font-mono truncate" title={s.filePath ?? ''}>
-                      {s.filePath ?? s.sourceType}
-                    </div>
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </nav>
-      </aside>
-
-      {/* 우측 — 라이브 스트림 */}
-      <div className="flex-1 flex flex-col">
-        {/* 상단 컨트롤 */}
-        <div className="flex items-center gap-2 px-3 py-2 bg-app-bg-secondary border-b border-white/5">
-          <div className="flex items-center gap-1.5 flex-1 min-w-0">
-            <Search size={14} className="text-app-text-muted flex-shrink-0" />
-            <input
-              type="text"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="필터 (정규식, 예: ERROR|WARN)"
-              className="bg-app-bg-tertiary border border-white/5 rounded px-2 py-1 text-xs font-mono flex-1 min-w-0 focus:outline-none focus:border-app-accent/50"
-            />
-            {filter && filterRe === null && (
-              <span className="text-[10px] text-app-warning">잘못된 정규식</span>
-            )}
+            <div className="text-[10px] text-app-text-muted mt-1">
+              {visibleFiles.length} / {files.length} 파일
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setPaused((v) => !v)}
-            className={cn(
-              'flex items-center gap-1 px-2 py-1 rounded text-xs',
-              paused
-                ? 'bg-app-warning/15 text-app-warning border border-app-warning/30'
-                : 'bg-app-bg-tertiary text-app-text-muted hover:text-app-text-primary border border-white/5'
-            )}
-            title={paused ? '재개' : '일시정지'}
-          >
-            {paused ? <Play size={12} /> : <Pause size={12} />}
-            {paused ? '재개' : '정지'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setAutoscroll((v) => !v)}
-            className={cn(
-              'flex items-center gap-1 px-2 py-1 rounded text-xs',
-              autoscroll
-                ? 'bg-app-accent/15 text-app-accent border border-app-accent/30'
-                : 'bg-app-bg-tertiary text-app-text-muted hover:text-app-text-primary border border-white/5'
-            )}
-            title="자동 스크롤"
-          >
-            <ArrowDown size={12} />
-            자동
-          </button>
-          <button
-            type="button"
-            onClick={handleClear}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-app-bg-tertiary text-app-text-muted hover:text-app-danger border border-white/5"
-            title="화면 비우기"
-          >
-            <Clear size={12} />
-          </button>
-        </div>
-
-        {/* 본문 — 라이브 라인 */}
-        {!activeSourceId ? (
-          <div className="flex-1 flex items-center justify-center text-sm text-app-text-muted">
-            왼쪽에서 로그 소스를 선택하세요.
-          </div>
-        ) : (
-          <>
-            {error && (
-              <div className="px-3 py-1.5 bg-app-danger/10 border-b border-app-danger/30 text-xs text-app-danger flex items-center gap-1.5">
-                <AlertCircle size={12} />
-                {error}
+          <nav className="flex-1 overflow-y-auto py-1">
+            {files.length === 0 ? (
+              <div className="text-xs text-app-text-muted px-3 py-3">
+                폴더가 비어 있거나 패턴과 일치하는 파일이 없습니다.
               </div>
-            )}
-            <div
-              ref={scrollRef}
-              className="flex-1 overflow-y-auto bg-app-bg-primary font-mono text-[11.5px] leading-relaxed"
-            >
-              {visible.length === 0 ? (
-                <div className="px-3 py-8 text-center text-xs text-app-text-muted">
-                  {entries.length === 0
-                    ? '로그가 비어 있습니다 — 새 로그가 들어오면 여기에 표시됩니다.'
-                    : '필터 조건과 일치하는 라인이 없습니다.'}
-                </div>
-              ) : (
-                visible.map((e) => (
-                  <div
-                    key={e.seq}
+            ) : visibleFiles.length === 0 ? (
+              <div className="text-xs text-app-text-muted px-3 py-3">검색 결과 없음</div>
+            ) : (
+              visibleFiles.map((f) => {
+                const isActive = f.name === activeFileName;
+                const isNew = newFileMarks.has(f.name);
+                return (
+                  <button
+                    key={f.name}
+                    type="button"
+                    onClick={() => setActiveFileName(f.name)}
                     className={cn(
-                      'px-3 py-0.5 hover:bg-white/[0.02] whitespace-pre-wrap break-all',
-                      e.level && LEVEL_CLASS[e.level]
+                      'w-full flex items-start gap-2 px-3 py-2 text-left text-xs hover:bg-white/5 transition-colors',
+                      isActive && 'bg-app-accent/10 border-l-2 border-app-accent'
                     )}
                   >
-                    {e.line}
+                    <FileText
+                      size={14}
+                      className={
+                        isActive
+                          ? 'text-app-accent flex-shrink-0 mt-0.5'
+                          : 'text-app-text-muted flex-shrink-0 mt-0.5'
+                      }
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-app-text-primary truncate font-mono flex items-center gap-1">
+                        <span className="truncate">{f.name}</span>
+                        {isNew && (
+                          <span className="text-[9px] bg-app-accent/20 text-app-accent px-1 rounded flex-shrink-0">
+                            🆕
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-app-text-muted flex gap-2">
+                        <span>{formatRelativeTime(f.mtimeMs)}</span>
+                        <span>·</span>
+                        <span>{formatFileSize(f.size)}</span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </nav>
+        </aside>
+
+        {/* 우측 — 라이브 tail */}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* 상단 컨트롤 */}
+          <div className="flex items-center gap-2 px-3 py-2 bg-app-bg-secondary border-b border-white/5">
+            <div className="flex items-center gap-1.5 flex-1 min-w-0">
+              <Search size={14} className="text-app-text-muted flex-shrink-0" />
+              <input
+                type="text"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="필터 (정규식, 예: ERROR|WARN)"
+                className="bg-app-bg-tertiary border border-white/5 rounded px-2 py-1 text-xs font-mono flex-1 min-w-0 focus:outline-none focus:border-app-accent/50"
+              />
+              {filter && filterRe === null && (
+                <span className="text-[10px] text-app-warning">잘못된 정규식</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setPaused((v) => !v)}
+              className={cn(
+                'flex items-center gap-1 px-2 py-1 rounded text-xs',
+                paused
+                  ? 'bg-app-warning/15 text-app-warning border border-app-warning/30'
+                  : 'bg-app-bg-tertiary text-app-text-muted hover:text-app-text-primary border border-white/5'
+              )}
+              title={paused ? '재개' : '일시정지'}
+            >
+              {paused ? <Play size={12} /> : <Pause size={12} />}
+              {paused ? '재개' : '정지'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoscroll((v) => !v)}
+              className={cn(
+                'flex items-center gap-1 px-2 py-1 rounded text-xs',
+                autoscroll
+                  ? 'bg-app-accent/15 text-app-accent border border-app-accent/30'
+                  : 'bg-app-bg-tertiary text-app-text-muted hover:text-app-text-primary border border-white/5'
+              )}
+              title="자동 스크롤"
+            >
+              <ArrowDown size={12} />
+              자동
+            </button>
+            <button
+              type="button"
+              onClick={handleClear}
+              className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-app-bg-tertiary text-app-text-muted hover:text-app-danger border border-white/5"
+              title="화면 비우기"
+            >
+              <Clear size={12} />
+            </button>
+          </div>
+
+          {/* 본문 — 라이브 라인 */}
+          {!activeFileName ? (
+            <div className="flex-1 flex items-center justify-center text-sm text-app-text-muted">
+              왼쪽에서 파일을 선택하세요.
+            </div>
+          ) : (
+            <>
+              {/* 활성 파일명 헤더 */}
+              <div className="px-3 py-1 bg-app-bg-tertiary border-b border-white/5 text-xs font-mono text-app-text-muted truncate">
+                <FileText size={10} className="inline mr-1.5" />
+                {activeFileName}
+              </div>
+              {error && (
+                <div className="px-3 py-1.5 bg-app-danger/10 border-b border-app-danger/30 text-xs text-app-danger flex items-center gap-1.5">
+                  <AlertCircle size={12} />
+                  {error}
+                </div>
+              )}
+              <div
+                ref={scrollRef}
+                className="flex-1 overflow-y-auto bg-app-bg-primary font-mono text-[11.5px] leading-relaxed"
+              >
+                {visible.length === 0 ? (
+                  <div className="px-3 py-8 text-center text-xs text-app-text-muted">
+                    {entries.length === 0
+                      ? '로그가 비어 있습니다 — 새 로그가 들어오면 여기에 표시됩니다.'
+                      : '필터 조건과 일치하는 라인이 없습니다.'}
                   </div>
-                ))
-              )}
-            </div>
-            <div className="px-3 py-1 border-t border-white/5 bg-app-bg-secondary text-[10px] text-app-text-muted font-mono flex items-center gap-2">
-              <span>{visible.length} / {entries.length} 라인</span>
-              {entries.length >= MAX_RENDER && (
-                <span className="text-app-warning">· 최대 {MAX_RENDER} 라인 cap</span>
-              )}
-              {paused && <span className="text-app-warning">· 정지됨</span>}
-            </div>
-          </>
-        )}
+                ) : (
+                  visible.map((e) => (
+                    <div
+                      key={e.seq}
+                      className={cn(
+                        'px-3 py-0.5 hover:bg-white/[0.02] whitespace-pre-wrap break-all',
+                        e.level && LEVEL_CLASS[e.level]
+                      )}
+                    >
+                      {e.line}
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="px-3 py-1 border-t border-white/5 bg-app-bg-secondary text-[10px] text-app-text-muted font-mono flex items-center gap-2">
+                <span>{visible.length} / {entries.length} 라인</span>
+                {entries.length >= MAX_RENDER && (
+                  <span className="text-app-warning">· 최대 {MAX_RENDER} 라인 cap</span>
+                )}
+                {paused && <span className="text-app-warning">· 정지됨</span>}
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
+}
+
+function formatFileSize(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+function formatRelativeTime(mtimeMs: number): string {
+  const diff = Date.now() - mtimeMs;
+  if (diff < 60_000) return '방금';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}분 전`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}시간 전`;
+  return `${Math.floor(diff / 86_400_000)}일 전`;
 }

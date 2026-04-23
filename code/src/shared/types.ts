@@ -193,22 +193,62 @@ export type LogSourceType =
   | 'k8s'
   | 'win_eventlog';
 
+/** SSH 인증 방식 (Phase 25-B) */
+export type SshAuthMethod = 'password' | 'key';
+
 export interface LogSource {
   id: string;
   projectId: string;
   alias: string;
   sourceType: LogSourceType;
-  /** local_file일 때 절대 경로 */
+  // ── 폴더 모델 (Phase 25-B-folder, 신규) ──
+  /** local_file일 때 폴더 절대 경로 */
+  folderPath: string | null;
+  /** ssh_tail일 때 원격 폴더 경로 */
+  remoteFolderPath: string | null;
+  /** 콤마 분리 glob (예: '*.log,*.txt'). 빈 = 모든 파일 */
+  filePattern: string;
+  // ── 옛 단일 파일 모델 (deprecated, 호환 유지) ──
+  /** @deprecated 폴더 모델 사용. v2에서 drop 예정. */
   filePath: string | null;
+  /** @deprecated 폴더 모델 사용. v2에서 drop 예정. */
+  remoteFilePath: string | null;
+  // ── 공통 ──
   encoding: string;
   description: string | null;
+  // ── SSH (sourceType='ssh_tail' 일 때) ──
+  sshHost: string | null;
+  sshPort: number | null;
+  sshUser: string | null;
+  sshAuthMethod: SshAuthMethod | null;
+  /** 키 인증 시 키 파일 절대 경로 */
+  sshKeyPath: string | null;
   createdAt: number;
 }
 
-export type LogSourceCreateInput = Omit<LogSource, 'id' | 'createdAt'>;
+/** 폴더 안 파일 메타 (좌측 트리 + Claude log_list_files 응답) */
+export interface LogFile {
+  /** 파일명 (경로 X) */
+  name: string;
+  /** bytes */
+  size: number;
+  /** 마지막 수정 시각 (epoch ms) */
+  mtimeMs: number;
+}
+
+/**
+ * 생성 시 비밀번호/passphrase는 별도 입력 (keytar 저장).
+ * sshPassword 필드는 LogSource에는 안 들어가고 input일 때만.
+ */
+export type LogSourceCreateInput = Omit<LogSource, 'id' | 'createdAt'> & {
+  /** SSH 비번 또는 키 passphrase — 빈 문자열이면 저장 안 함 */
+  sshPassword?: string;
+};
 export type LogSourceUpdateInput = Partial<
   Omit<LogSource, 'id' | 'projectId' | 'createdAt'>
->;
+> & {
+  sshPassword?: string;
+};
 
 /** 자동 감지된 레벨 (감지 실패 시 null) */
 export type LogLevel = 'TRACE' | 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'FATAL';
@@ -238,9 +278,14 @@ export interface LogTestResult {
   ok: boolean;
   error?: string;
   fileSize?: number;
-  /** 마지막 5줄 (raw, 멀티라인 병합 전) */
+  /** 마지막 5줄 (raw, 멀티라인 병합 전) — 가장 최근 mtime 파일 기준 */
   preview?: string[];
   detected?: LogPatternHints;
   /** preview 첫 줄 파싱 예시 */
   sampleParsed?: LogEntry;
+  // ── 폴더 모델 (Phase 25-B-folder) ──
+  /** 폴더 안 파일 목록 (filePattern 적용 후, mtime 내림차순). 폴더 테스트 시 채워짐. */
+  files?: LogFile[];
+  /** preview/sampleParsed가 어느 파일에서 나왔는지 (가장 최근 mtime 파일명) */
+  previewFile?: string;
 }

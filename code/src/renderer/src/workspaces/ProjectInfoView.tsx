@@ -188,23 +188,23 @@ export default function ProjectInfoView(): JSX.Element {
         )}
       </div>
 
-      {/* 로그 소스 (Phase 25-A) */}
+      {/* 로그 연결 (Phase 25-A/B) */}
       <div className="form-section">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="form-section-title mb-0">로그 소스</h3>
+          <h3 className="form-section-title mb-0">로그 연결</h3>
           <button
             type="button"
             className="btn-secondary text-xs"
             onClick={() => setLogModalOpen(true)}
           >
             <Plus size={14} />
-            소스 추가
+            연결 추가
           </button>
         </div>
 
         {logSources.length === 0 ? (
           <p className="input-help">
-            등록된 로그 소스가 없습니다. 운영 로그를 본 앱과 Claude가 분석할 수 있게 추가하세요.
+            등록된 로그 연결이 없습니다. 운영 로그를 본 앱과 Claude가 분석할 수 있게 추가하세요.
           </p>
         ) : (
           <ul className="space-y-2">
@@ -218,9 +218,17 @@ export default function ProjectInfoView(): JSX.Element {
                   <div className="text-sm font-medium text-app-text-primary truncate">
                     {s.alias}
                   </div>
-                  <div className="text-xs text-app-text-muted font-mono truncate" title={s.filePath ?? ''}>
+                  <div
+                    className="text-xs text-app-text-muted font-mono truncate"
+                    title={s.folderPath ?? s.remoteFolderPath ?? ''}
+                  >
                     {s.sourceType === 'local_file' ? '📁 ' : '🔗 '}
-                    {s.filePath ?? s.sourceType}
+                    {s.folderPath ?? s.remoteFolderPath ?? s.sourceType}
+                    {s.filePattern && (
+                      <span className="ml-1.5 text-app-text-muted">
+                        · 패턴 {s.filePattern}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <span className="badge-muted">{s.encoding}</span>
@@ -237,7 +245,7 @@ export default function ProjectInfoView(): JSX.Element {
                   className="p-1 rounded text-app-text-muted hover:text-app-danger hover:bg-app-danger/10 transition-colors"
                   title="삭제"
                   onClick={() => {
-                    if (confirm(`"${s.alias}" 로그 소스를 삭제하시겠습니까?`)) {
+                    if (confirm(`"${s.alias}" 로그 연결을 삭제하시겠습니까?`)) {
                       removeLogSource(active.id, s.id);
                     }
                   }}

@@ -20,9 +20,10 @@ import * as git from '@main/git/gitService';
 import { gateSql } from '@main/safety/safetyGate';
 import { getCurrentWebUrl, setCurrentWebUrl } from '@main/web/webState';
 import {
-  getAround as logGetAround,
-  searchOnce as logSearchOnce,
-  tailOnce as logTailOnce
+  getAroundFile as logGetAroundFile,
+  listFiles as logListFiles,
+  searchFile as logSearchFile,
+  tailFile as logTailFile
 } from '@main/log/logService';
 import { registerToolHandler } from './httpBridge';
 
@@ -231,33 +232,42 @@ export function registerMcpToolHandlers(deps: RegisterDeps): void {
     return { ok: true, width };
   });
 
-  // ── log.* (Phase 25-A) — 활성 프로젝트의 로그 소스 분석 ──
+  // ── log.* (Phase 25-B-folder) — 폴더 모델: 연결=폴더, 안에 여러 파일 ──
   registerToolHandler('log.list_sources', async () => {
     if (!activeProjectId) return [];
     return logSourceRepo.listByProject(activeProjectId);
   });
 
+  registerToolHandler('log.list_files', async (input) => {
+    const alias = String(input.alias);
+    const source = pickLogSourceByAlias(logSourceRepo, alias);
+    return logListFiles(source.id);
+  });
+
   registerToolHandler('log.tail', async (input) => {
     const alias = String(input.alias);
+    const fileName = String(input.fileName);
     const lastN = Number(input.lastN ?? 100);
     const source = pickLogSourceByAlias(logSourceRepo, alias);
-    return logTailOnce(source.id, lastN);
+    return logTailFile(source.id, fileName, lastN);
   });
 
   registerToolHandler('log.search', async (input) => {
     const alias = String(input.alias);
+    const fileName = String(input.fileName);
     const pattern = String(input.pattern);
     const lastN = input.lastN ? Number(input.lastN) : undefined;
     const source = pickLogSourceByAlias(logSourceRepo, alias);
-    return logSearchOnce(source.id, pattern, lastN);
+    return logSearchFile(source.id, fileName, pattern, lastN);
   });
 
   registerToolHandler('log.get_around', async (input) => {
     const alias = String(input.alias);
+    const fileName = String(input.fileName);
     const seq = Number(input.seq);
     const windowSize = Number(input.window ?? 5);
     const source = pickLogSourceByAlias(logSourceRepo, alias);
-    return logGetAround(source.id, seq, windowSize);
+    return logGetAroundFile(source.id, fileName, seq, windowSize);
   });
 }
 

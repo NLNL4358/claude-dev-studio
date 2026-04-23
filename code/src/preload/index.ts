@@ -7,7 +7,7 @@ import type {
   ClaudeStatusInfo, ClaudeVerifyAuthResult,
   ClaudeMessage, ClaudeMessageRole,
   LogSource, LogSourceCreateInput, LogSourceUpdateInput,
-  LogEntry, LogTestResult
+  LogEntry, LogFile, LogTestResult, SshAuthMethod
 } from '@shared/types';
 
 /**
@@ -197,30 +197,78 @@ const api = {
     update: (id: string, patch: LogSourceUpdateInput): Promise<LogSource | null> =>
       ipcRenderer.invoke('log:update', id, patch),
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('log:delete', id),
-    test: (filePath: string, encoding: string): Promise<LogTestResult> =>
-      ipcRenderer.invoke('log:test', filePath, encoding),
-    tail: (sourceId: string, lastN?: number): Promise<LogEntry[]> =>
-      ipcRenderer.invoke('log:tail', sourceId, lastN),
-    search: (sourceId: string, pattern: string, lastN?: number): Promise<LogEntry[]> =>
-      ipcRenderer.invoke('log:search', sourceId, pattern, lastN),
-    getAround: (sourceId: string, seq: number, windowSize?: number): Promise<LogEntry[]> =>
-      ipcRenderer.invoke('log:get-around', sourceId, seq, windowSize),
+    test: (folderPath: string, filePattern: string, encoding: string): Promise<LogTestResult> =>
+      ipcRenderer.invoke('log:test', folderPath, filePattern, encoding),
+    testSsh: (input: {
+      host: string;
+      port: number;
+      username: string;
+      password?: string;
+      privateKeyPath?: string;
+      authMethod: SshAuthMethod;
+      remoteFolder: string;
+      filePattern: string;
+      existingId?: string;
+    }): Promise<LogTestResult> => ipcRenderer.invoke('log:test-ssh', input),
+    listFiles: (sourceId: string): Promise<LogFile[]> =>
+      ipcRenderer.invoke('log:list-files', sourceId),
+    tail: (sourceId: string, fileName: string, lastN?: number): Promise<LogEntry[]> =>
+      ipcRenderer.invoke('log:tail', sourceId, fileName, lastN),
+    search: (
+      sourceId: string,
+      fileName: string,
+      pattern: string,
+      lastN?: number
+    ): Promise<LogEntry[]> =>
+      ipcRenderer.invoke('log:search', sourceId, fileName, pattern, lastN),
+    getAround: (
+      sourceId: string,
+      fileName: string,
+      seq: number,
+      windowSize?: number
+    ): Promise<LogEntry[]> =>
+      ipcRenderer.invoke('log:get-around', sourceId, fileName, seq, windowSize),
     subscribe: (
       sourceId: string
-    ): Promise<{ ok: true; backlog: LogEntry[] } | { ok: false; error: string }> =>
+    ): Promise<{ ok: true; backlog: LogFile[] } | { ok: false; error: string }> =>
       ipcRenderer.invoke('log:subscribe', sourceId),
     unsubscribe: (sourceId: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke('log:unsubscribe', sourceId),
-    onStream: (cb: (sourceId: string, batch: LogEntry[]) => void): void => {
-      ipcRenderer.removeAllListeners('log:stream');
-      ipcRenderer.on('log:stream', (_e, sourceId: string, batch: LogEntry[]) =>
-        cb(sourceId, batch)
+    subscribeFile: (
+      sourceId: string,
+      fileName: string
+    ): Promise<{ ok: true; backlog: LogEntry[] } | { ok: false; error: string }> =>
+      ipcRenderer.invoke('log:subscribe-file', sourceId, fileName),
+    unsubscribeFile: (sourceId: string, fileName: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('log:unsubscribe-file', sourceId, fileName),
+    onFolderChanged: (cb: (sourceId: string, files: LogFile[]) => void): void => {
+      ipcRenderer.removeAllListeners('log:folder-changed');
+      ipcRenderer.on('log:folder-changed', (_e, sourceId: string, files: LogFile[]) =>
+        cb(sourceId, files)
       );
     },
-    onError: (cb: (sourceId: string, message: string) => void): void => {
+    onStream: (cb: (sourceId: string, fileName: string, batch: LogEntry[]) => void): void => {
+      ipcRenderer.removeAllListeners('log:stream');
+      ipcRenderer.on(
+        'log:stream',
+        (_e, sourceId: string, fileName: string, batch: LogEntry[]) =>
+          cb(sourceId, fileName, batch)
+      );
+    },
+    onError: (
+      cb: (sourceId: string, fileName: string | null, message: string) => void
+    ): void => {
       ipcRenderer.removeAllListeners('log:error');
-      ipcRenderer.on('log:error', (_e, sourceId: string, message: string) =>
-        cb(sourceId, message)
+      ipcRenderer.on(
+        'log:error',
+        (_e, sourceId: string, fileNameOrMsg: string | null, maybeMsg?: string) => {
+          // 폴더 에러: (sourceId, message)  파일 에러: (sourceId, fileName, message)
+          if (maybeMsg === undefined) {
+            cb(sourceId, null, fileNameOrMsg ?? '');
+          } else {
+            cb(sourceId, fileNameOrMsg, maybeMsg);
+          }
+        }
       );
     }
   },

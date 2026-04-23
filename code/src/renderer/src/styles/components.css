@@ -106,6 +106,17 @@
     @apply rounded-lg p-2.5 whitespace-pre-wrap bg-transparent text-app-text-muted text-xs italic;
   }
 
+  /* "생각 중..." 점 3개 — 도구 호출 사이 침묵 구간에 assistant 버블에 표시 */
+  .thinking-dot {
+    @apply inline-block w-1 h-1 rounded-full bg-app-accent/70;
+    animation: thinking-bounce 1.2s infinite ease-in-out;
+  }
+
+  @keyframes thinking-bounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+    40% { transform: scale(1); opacity: 1; }
+  }
+
   /* ==========================================================================
      Badges
      ========================================================================== */

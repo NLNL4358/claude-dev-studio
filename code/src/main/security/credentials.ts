@@ -44,3 +44,27 @@ export async function deleteClaudeApiKey(): Promise<boolean> {
   const keytar = getKeytar();
   return keytar.deletePassword(SERVICE_NAME, CLAUDE_API_KEY_ACCOUNT);
 }
+
+// ── Phase 25-B: 로그 연결 SSH 비밀번호/passphrase ─────────
+
+function logSshAccount(sourceId: string): string {
+  return `logsource-ssh-${sourceId}`;
+}
+
+export async function saveLogSshPassword(
+  sourceId: string,
+  password: string
+): Promise<void> {
+  const keytar = getKeytar();
+  await keytar.setPassword(SERVICE_NAME, logSshAccount(sourceId), password);
+}
+
+export async function getLogSshPassword(sourceId: string): Promise<string | null> {
+  const keytar = getKeytar();
+  return keytar.getPassword(SERVICE_NAME, logSshAccount(sourceId));
+}
+
+export async function deleteLogSshPassword(sourceId: string): Promise<boolean> {
+  const keytar = getKeytar();
+  return keytar.deletePassword(SERVICE_NAME, logSshAccount(sourceId));
+}

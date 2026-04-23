@@ -236,11 +236,12 @@ server.registerTool(
   }
 );
 
-// ── log.* (Phase 25-A) — 활성 프로젝트의 로그 소스 ──
+// ── log.* (Phase 25-B-folder) — 폴더 모델: 1 연결 = 1 폴더, 안에 여러 파일 ──
 server.registerTool(
   'log_list_sources',
   {
-    description: '활성 프로젝트에 등록된 로그 소스 목록 (alias, sourceType, filePath 등)',
+    description:
+      '활성 프로젝트에 등록된 로그 연결 목록 (alias, sourceType, folderPath/remoteFolderPath, filePattern). sourceType: local_file (로컬 폴더) / ssh_tail (SSH 원격 폴더). 각 연결은 폴더 1개를 의미하며 안에 여러 로그 파일이 있다.',
     inputSchema: {}
   },
   async () => {
@@ -250,17 +251,35 @@ server.registerTool(
 );
 
 server.registerTool(
+  'log_list_files',
+  {
+    description:
+      '특정 로그 연결(폴더) 안의 파일 목록을 mtime 내림차순으로 반환 (가장 최근 수정 파일이 먼저). 각 파일의 name, size, mtimeMs 포함. **로그 분석 시작 시 반드시 먼저 호출**해서 어떤 파일이 있는지 확인하고 적절한 fileName을 골라 log_tail/log_search 호출.',
+    inputSchema: {
+      alias: z.string().describe('로그 연결 별칭')
+    }
+  },
+  async ({ alias }) => {
+    const result = await callBridge('log.list_files', { alias });
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+  }
+);
+
+server.registerTool(
   'log_tail',
   {
     description:
-      '특정 로그 소스의 마지막 N줄을 반환. 자동 감지된 타임스탬프·레벨이 함께 포함됨. 단발 조회 (구독 X).',
+      '특정 연결의 특정 파일에서 마지막 N줄을 반환. 자동 감지된 타임스탬프·레벨 포함. 어떤 fileName을 쓸지 모르면 log_list_files로 먼저 확인 (보통 가장 최근 mtime 파일).',
     inputSchema: {
-      alias: z.string().describe('로그 소스 별칭'),
+      alias: z.string().describe('로그 연결 별칭'),
+      fileName: z
+        .string()
+        .describe('폴더 안 파일명 (경로 X). log_list_files 결과의 name 그대로 사용.'),
       lastN: z.number().int().min(1).max(5000).optional().describe('가져올 라인 수 (기본 100)')
     }
   },
-  async ({ alias, lastN }) => {
-    const result = await callBridge('log.tail', { alias, lastN });
+  async ({ alias, fileName, lastN }) => {
+    const result = await callBridge('log.tail', { alias, fileName, lastN });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
@@ -269,15 +288,16 @@ server.registerTool(
   'log_search',
   {
     description:
-      '특정 로그 소스에서 정규식 패턴 매칭. 마지막 lastN줄에서 검색 (기본 1000). ERROR 패턴 분석, 특정 사용자 ID 추적 등에 사용.',
+      '특정 연결의 특정 파일에서 정규식 패턴 매칭. 마지막 lastN줄에서 검색 (기본 1000). ERROR 패턴 분석, 특정 사용자 ID 추적 등에 사용.',
     inputSchema: {
-      alias: z.string().describe('로그 소스 별칭'),
+      alias: z.string().describe('로그 연결 별칭'),
+      fileName: z.string().describe('폴더 안 파일명 (log_list_files 결과의 name)'),
       pattern: z.string().describe('검색 정규식 (대소문자 무시)'),
       lastN: z.number().int().min(1).max(5000).optional().describe('검색 범위 라인 수 (기본 1000)')
     }
   },
-  async ({ alias, pattern, lastN }) => {
-    const result = await callBridge('log.search', { alias, pattern, lastN });
+  async ({ alias, fileName, pattern, lastN }) => {
+    const result = await callBridge('log.search', { alias, fileName, pattern, lastN });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );
@@ -288,13 +308,14 @@ server.registerTool(
     description:
       '특정 라인(seq) 주변 ±window 라인 컨텍스트. log_search로 매치된 라인의 전후 맥락이 필요할 때.',
     inputSchema: {
-      alias: z.string().describe('로그 소스 별칭'),
+      alias: z.string().describe('로그 연결 별칭'),
+      fileName: z.string().describe('폴더 안 파일명 (log_search/tail에서 사용한 것과 동일)'),
       seq: z.number().int().describe('기준 라인 seq (log_search/tail 결과의 LogEntry.seq)'),
       window: z.number().int().min(1).max(50).optional().describe('전후 라인 수 (기본 5)')
     }
   },
-  async ({ alias, seq, window }) => {
-    const result = await callBridge('log.get_around', { alias, seq, window });
+  async ({ alias, fileName, seq, window }) => {
+    const result = await callBridge('log.get_around', { alias, fileName, seq, window });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
 );

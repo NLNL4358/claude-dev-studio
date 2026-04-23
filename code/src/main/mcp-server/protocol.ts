@@ -23,6 +23,7 @@ export type ToolName =
   | 'web.navigate'
   | 'web.set_viewport_width'
   | 'log.list_sources'
+  | 'log.list_files'
   | 'log.tail'
   | 'log.search'
   | 'log.get_around';
