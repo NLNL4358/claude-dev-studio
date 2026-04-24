@@ -7,6 +7,7 @@
  * - log:list / log:get / log:create / log:update / log:delete  ─ CRUD
  * - log:test / log:test-ssh                                     ─ 모달 [연결 테스트] (폴더)
  * - log:list-files (sourceId)                                   ─ 단발 폴더 안 파일 목록
+ * - log:analyze (sourceId, fileName)                            ─ 파일 1패스 분석 (집계)
  * - log:tail (sourceId, fileName, lastN)                        ─ 단발 tail
  * - log:search (sourceId, fileName, pattern, lastN)             ─ 단발 정규식 검색
  * - log:get-around (sourceId, fileName, seq, window)            ─ 컨텍스트
@@ -29,10 +30,12 @@ import type {
   LogSourceUpdateInput,
   LogEntry,
   LogFile,
+  LogAnalyzeResult,
   LogTestResult,
   SshAuthMethod
 } from '@shared/types';
 import {
+  analyzeFile,
   closeAllWatchers,
   dropSource,
   getAroundFile,
@@ -199,6 +202,14 @@ export function registerLogHandlers(repo: LogSourceRepo): void {
   ipcMain.handle('log:list-files', async (_e, sourceId: string): Promise<LogFile[]> => {
     return listFiles(sourceId);
   });
+
+  // ── 통합 분석 (Phase 27) — 파일 1패스 스캔 → 집계만 반환 ──
+  ipcMain.handle(
+    'log:analyze',
+    async (_e, sourceId: string, fileName: string): Promise<LogAnalyzeResult> => {
+      return analyzeFile(sourceId, fileName);
+    }
+  );
 
   // ── 단발 조회 (활성 파일 인자) ──
   ipcMain.handle(

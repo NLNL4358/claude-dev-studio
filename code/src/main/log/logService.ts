@@ -19,13 +19,22 @@ import readline from 'node:readline';
 import path from 'node:path';
 import { promises as fsp } from 'node:fs';
 import { BrowserWindow } from 'electron';
-import type { LogEntry, LogFile, LogTestResult, LogSource, SshAuthMethod } from '@shared/types';
+import type {
+  LogEntry,
+  LogFile,
+  LogAnalyzeResult,
+  LogTestResult,
+  LogSource,
+  SshAuthMethod
+} from '@shared/types';
 import type { LogSourceRepo } from '@main/db/repos/logSourceRepo';
 import { getLogSshPassword } from '@main/security/credentials';
 import { LogWatcher } from './logWatcher';
 import { LogSshWatcher, sshTailFileOnce } from './logSshWatcher';
 import { FolderWatcher } from './folderWatcher';
 import { SshFolderWatcher, sshTestFolder } from './sshFolderWatcher';
+import { analyzeLocalFile } from './analyzeFile';
+import { analyzeSshFile } from './sshAnalyzeFile';
 import { buildFilePatternMatcher, isHiddenName } from './filePattern';
 import {
   detectLevel,
@@ -489,6 +498,53 @@ export async function getAroundFile(
   const idx = buf.findIndex((e) => e.seq === seq);
   if (idx < 0) return [];
   return buf.slice(Math.max(0, idx - window), Math.min(buf.length, idx + window + 1));
+}
+
+// ── 통합 분석 (Phase 27 — log_analyze) ──────────────
+
+/**
+ * 파일 전체 1패스 스캔 → 레벨 카운트 / 시간 히스토그램 / ERROR·WARN 그룹화.
+ * raw 라인은 group 당 stack trace 5줄만 포함 → 응답 보통 ~50KB 이하.
+ *
+ * 22GB 파일도 토큰 비용은 일정. 단 스캔 자체에 1~2분 (서버 디스크 IO 한계).
+ */
+export async function analyzeFile(
+  sourceId: string,
+  fileName: string
+): Promise<LogAnalyzeResult> {
+  validateFileName(fileName);
+  const source = getSource(sourceId);
+  if (source.sourceType === 'local_file') {
+    if (!source.folderPath) throw new Error('폴더 경로가 비어 있습니다.');
+    const filePath = path.join(source.folderPath, fileName);
+    return analyzeLocalFile(filePath, source.encoding as BufferEncoding);
+  }
+  if (source.sourceType === 'ssh_tail') {
+    if (
+      !source.sshHost ||
+      !source.sshUser ||
+      !source.remoteFolderPath ||
+      !source.sshAuthMethod
+    ) {
+      throw new Error('SSH 연결 정보가 불완전합니다.');
+    }
+    const password = await getLogSshPassword(sourceId);
+    if (source.sshAuthMethod === 'password' && !password) {
+      throw new Error('SSH 비밀번호가 keytar에 저장되어 있지 않습니다.');
+    }
+    const remotePath = source.remoteFolderPath.replace(/\/$/, '') + '/' + fileName;
+    return analyzeSshFile({
+      host: source.sshHost,
+      port: source.sshPort ?? 22,
+      username: source.sshUser,
+      password: password ?? undefined,
+      privateKeyPath: source.sshKeyPath ?? undefined,
+      authMethod: source.sshAuthMethod,
+      remotePath,
+      fileName
+    });
+  }
+  throw new Error('이 연결 타입은 아직 지원되지 않습니다.');
 }
 
 // ── 모달 [연결 테스트] ────────────────────────────────

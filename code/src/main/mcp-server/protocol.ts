@@ -24,6 +24,7 @@ export type ToolName =
   | 'web.set_viewport_width'
   | 'log.list_sources'
   | 'log.list_files'
+  | 'log.analyze'
   | 'log.tail'
   | 'log.search'
   | 'log.get_around';

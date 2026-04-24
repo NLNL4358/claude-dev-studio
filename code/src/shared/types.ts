@@ -289,3 +289,53 @@ export interface LogTestResult {
   /** preview/sampleParsed가 어느 파일에서 나왔는지 (가장 최근 mtime 파일명) */
   previewFile?: string;
 }
+
+/**
+ * 로그 파일 통합 분석 결과 (Phase 27 — log_analyze 도구).
+ *
+ * 22GB 같은 대용량 파일도 raw 라인을 Claude한테 안 넘기고 집계만 넘겨서
+ * 토큰 비용을 파일 크기와 무관하게 만들기 위함. Datadog/Splunk 패턴.
+ *
+ * raw 라인은 sampleStackTrace에 group당 ~5줄만 포함 (전체 응답 50KB 이내 보장).
+ */
+export interface LogErrorGroup {
+  /** 에러 시그니처 (Exception 클래스명 + 첫 stack frame) */
+  signature: string;
+  /** 발생 횟수 */
+  count: number;
+  /** 첫/마지막 발생 시각 (ISO, 감지 실패 시 null) */
+  firstSeenAt: string | null;
+  lastSeenAt: string | null;
+  /** 대표 라인 1개 + stack trace 첫 5줄 */
+  sampleStackTrace: string[];
+}
+
+export interface LogHistogramBucket {
+  /** 1시간 버킷 시작 시각 (ISO) */
+  bucket: string;
+  ERROR: number;
+  WARN: number;
+  INFO: number;
+  DEBUG: number;
+}
+
+export interface LogAnalyzeResult {
+  fileName: string;
+  fileSize: number;
+  /** 분석한 라인 수 (멀티라인 병합 전 raw 라인) */
+  linesScanned: number;
+  /** 분석 소요 시간 (ms) */
+  scanDurationMs: number;
+  /** 파싱된 첫/마지막 타임스탬프 (감지 실패 시 null) */
+  timeRange: { first: string | null; last: string | null };
+  /** 레벨별 총 카운트 */
+  levelCounts: { ERROR: number; WARN: number; INFO: number; DEBUG: number; OTHER: number };
+  /** 1시간 버킷 시간 히스토그램 (시각 오름차순, 최대 48개) */
+  histogram: LogHistogramBucket[];
+  /** ERROR 그룹 (count 내림차순, 최대 10개) */
+  errorGroups: LogErrorGroup[];
+  /** WARN 그룹 (count 내림차순, 최대 5개) */
+  warnGroups: LogErrorGroup[];
+  /** 분석 메모 (truncated 여부, 한계 도달 등) */
+  notes: string[];
+}

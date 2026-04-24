@@ -7,12 +7,16 @@ import {
   Search,
   ArrowDown,
   AlertCircle,
-  Trash2 as Clear
+  Trash2 as Clear,
+  Clipboard,
+  Check,
+  X as XIcon,
+  Info
 } from 'lucide-react';
 import { cn } from '@renderer/lib/utils';
 import { useProjectStore, selectActiveProject } from '@renderer/stores/projectStore';
 import { useLogSourceStore, selectLogSources } from '@renderer/stores/logSourceStore';
-import type { LogEntry, LogFile, LogLevel } from '@shared/types';
+import type { LogEntry, LogFile, LogLevel, LogSource } from '@shared/types';
 
 /**
  * 로그 뷰어 (Phase 25-B-folder).
@@ -62,6 +66,34 @@ export default function LogViewerView(): JSX.Element {
   const [autoscroll, setAutoscroll] = useState(true);
   const [filter, setFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  /** "처음 200줄만 표시" 안내 박스 — sessionStorage로 닫음 상태 기억 */
+  const [hintHidden, setHintHidden] = useState<boolean>(
+    () => sessionStorage.getItem('logViewer.hintHidden') === '1'
+  );
+  /** 클립보드 복사 피드백 — 복사된 fileName (상단 안내 박스 버튼은 '__main__') */
+  const [copiedFor, setCopiedFor] = useState<string | null>(null);
+
+  const dismissHint = useCallback(() => {
+    setHintHidden(true);
+    sessionStorage.setItem('logViewer.hintHidden', '1');
+  }, []);
+
+  const copyLessCommand = useCallback(
+    async (fileName: string, feedbackKey: string): Promise<void> => {
+      const source = sources.find((s) => s.id === activeSourceId);
+      if (!source) return;
+      const cmd = buildLessCommand(source, fileName);
+      try {
+        await navigator.clipboard.writeText(cmd);
+        setCopiedFor(feedbackKey);
+        setTimeout(() => setCopiedFor((c) => (c === feedbackKey ? null : c)), 1500);
+      } catch (err) {
+        setError(`클립보드 복사 실패: ${(err as Error).message}`);
+      }
+    },
+    [sources, activeSourceId]
+  );
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pausedRef = useRef(paused);
@@ -304,13 +336,21 @@ export default function LogViewerView(): JSX.Element {
               visibleFiles.map((f) => {
                 const isActive = f.name === activeFileName;
                 const isNew = newFileMarks.has(f.name);
+                const wasCopied = copiedFor === `file:${f.name}`;
                 return (
-                  <button
+                  <div
                     key={f.name}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setActiveFileName(f.name)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setActiveFileName(f.name);
+                      }
+                    }}
                     className={cn(
-                      'w-full flex items-start gap-2 px-3 py-2 text-left text-xs hover:bg-white/5 transition-colors',
+                      'group w-full flex items-start gap-2 px-3 py-2 text-left text-xs hover:bg-white/5 transition-colors cursor-pointer relative',
                       isActive && 'bg-app-accent/10 border-l-2 border-app-accent'
                     )}
                   >
@@ -337,7 +377,23 @@ export default function LogViewerView(): JSX.Element {
                         <span>{formatFileSize(f.size)}</span>
                       </div>
                     </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void copyLessCommand(f.name, `file:${f.name}`);
+                      }}
+                      className={cn(
+                        'flex-shrink-0 p-1 rounded transition-opacity',
+                        wasCopied
+                          ? 'opacity-100 text-app-success'
+                          : 'opacity-0 group-hover:opacity-100 text-app-text-muted hover:text-app-accent hover:bg-app-accent/10'
+                      )}
+                      title={wasCopied ? '복사됨!' : '이 파일 less 명령 복사'}
+                    >
+                      {wasCopied ? <Check size={12} /> : <Clipboard size={12} />}
+                    </button>
+                  </div>
                 );
               })
             )}
@@ -411,6 +467,54 @@ export default function LogViewerView(): JSX.Element {
                 <FileText size={10} className="inline mr-1.5" />
                 {activeFileName}
               </div>
+              {/* 안내 박스 — 처음 200줄만 표시되는 한계 + 우회로 안내 */}
+              {!hintHidden && (
+                <div className="px-3 py-2 bg-app-accent/5 border-b border-app-accent/20 text-[11px] text-app-text-muted flex items-start gap-2">
+                  <Info size={12} className="text-app-accent flex-shrink-0 mt-0.5" />
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="text-app-text-primary">
+                      처음 200줄만 표시 중 — 더 옛날 라인이 필요하면:
+                    </div>
+                    <ul className="list-disc list-inside space-y-0.5">
+                      <li>
+                        Claude에게 <span className="text-app-accent">"오늘 ERROR 분석"</span>{' '}
+                        또는 <span className="text-app-accent">"특정 시각 부근 봐줘"</span>
+                      </li>
+                      <li className="flex items-center gap-1.5 flex-wrap">
+                        직접 탐색이 필요하면 →
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void copyLessCommand(activeFileName, '__main__')
+                          }
+                          className={cn(
+                            'inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] transition-colors',
+                            copiedFor === '__main__'
+                              ? 'bg-app-success/15 border-app-success/40 text-app-success'
+                              : 'bg-app-bg-tertiary border-white/10 hover:border-app-accent/40 hover:text-app-accent text-app-text-primary'
+                          )}
+                          title="이 파일 less 명령 복사 (별도 터미널에 붙여넣기)"
+                        >
+                          {copiedFor === '__main__' ? (
+                            <Check size={10} />
+                          ) : (
+                            <Clipboard size={10} />
+                          )}
+                          {copiedFor === '__main__' ? '복사됨' : 'less 명령 복사'}
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={dismissHint}
+                    className="flex-shrink-0 p-0.5 rounded text-app-text-muted hover:text-app-text-primary hover:bg-white/5"
+                    title="이 안내 숨기기 (이번 세션 동안)"
+                  >
+                    <XIcon size={12} />
+                  </button>
+                </div>
+              )}
               {error && (
                 <div className="px-3 py-1.5 bg-app-danger/10 border-b border-app-danger/30 text-xs text-app-danger flex items-center gap-1.5">
                   <AlertCircle size={12} />
@@ -461,6 +565,31 @@ function formatFileSize(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+/**
+ * 활성 연결 + 파일명 → 별도 터미널에서 실행할 less 명령.
+ * - SSH 모드: `ssh -p PORT user@host 'less +G /path/to/file'`
+ *   ('+G'는 파일 끝부터 보기 — tail 같은 시작점)
+ * - 로컬 모드: PowerShell `Get-Content -Wait -Tail 200 "D:\\path\\file"` (Windows에서 less 없을 수 있음)
+ */
+function buildLessCommand(source: LogSource, fileName: string): string {
+  if (source.sourceType === 'ssh_tail') {
+    const folder = (source.remoteFolderPath ?? '').replace(/\/$/, '');
+    const remotePath = `${folder}/${fileName}`;
+    const port = source.sshPort && source.sshPort !== 22 ? `-p ${source.sshPort} ` : '';
+    return `ssh ${port}${source.sshUser}@${source.sshHost} 'less +G ${shellQuote(remotePath)}'`;
+  }
+  // local_file
+  const folder = source.folderPath ?? '';
+  const fullPath = folder.endsWith('\\') || folder.endsWith('/')
+    ? `${folder}${fileName}`
+    : `${folder}\\${fileName}`;
+  return `powershell -Command "Get-Content -Wait -Tail 200 ${'`"'}${fullPath}${'`"'}"`;
+}
+
+function shellQuote(s: string): string {
+  return `"${s.replace(/"/g, '\\"')}"`;
 }
 
 function formatRelativeTime(mtimeMs: number): string {

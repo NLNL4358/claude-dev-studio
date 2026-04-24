@@ -7,7 +7,7 @@ import type {
   ClaudeStatusInfo, ClaudeVerifyAuthResult,
   ClaudeMessage, ClaudeMessageRole, ClaudeSession,
   LogSource, LogSourceCreateInput, LogSourceUpdateInput,
-  LogEntry, LogFile, LogTestResult, SshAuthMethod
+  LogEntry, LogFile, LogAnalyzeResult, LogTestResult, SshAuthMethod
 } from '@shared/types';
 
 /**
@@ -212,6 +212,8 @@ const api = {
     }): Promise<LogTestResult> => ipcRenderer.invoke('log:test-ssh', input),
     listFiles: (sourceId: string): Promise<LogFile[]> =>
       ipcRenderer.invoke('log:list-files', sourceId),
+    analyze: (sourceId: string, fileName: string): Promise<LogAnalyzeResult> =>
+      ipcRenderer.invoke('log:analyze', sourceId, fileName),
     tail: (sourceId: string, fileName: string, lastN?: number): Promise<LogEntry[]> =>
       ipcRenderer.invoke('log:tail', sourceId, fileName, lastN),
     search: (

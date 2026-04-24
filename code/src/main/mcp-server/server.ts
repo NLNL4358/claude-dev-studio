@@ -266,16 +266,32 @@ server.registerTool(
 );
 
 server.registerTool(
+  'log_analyze',
+  {
+    description:
+      '**[기본 도구] 로그 종합 분석.** 사용자가 "분석/확인/에러 있나/통계/분포/뭐가 일어났나" 같은 광범위·탐색적 질문을 하면 **무조건 이 도구 1회 호출**. log_search/log_tail보다 우선. 파일 1패스 스캔 후 집계만 반환 — raw 라인 안 옴, 22GB 파일도 토큰 ~5K. 1~2분 소요. 응답 필드: { fileSize, linesScanned, scanDurationMs, timeRange{first,last}, levelCounts{ERROR,WARN,INFO,DEBUG,OTHER}, histogram(1h 버킷×48), errorGroups(top10: signature/count/firstSeen/lastSeen/sampleStackTrace 5줄), warnGroups(top5), notes }. 결과 받으면 errorGroups 상위 3~5개를 "ERROR N건, 가장 많은 건 X (M건, HH:MM 집중)" 패턴으로 요약. 추가 컨텍스트가 정말 필요할 때만 log_search/log_get_around 추가 호출.',
+    inputSchema: {
+      alias: z.string().describe('로그 연결 별칭'),
+      fileName: z.string().describe('폴더 안 파일명 (log_list_files 결과의 name)')
+    }
+  },
+  async ({ alias, fileName }) => {
+    const result = await callBridge('log.analyze', { alias, fileName });
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+  }
+);
+
+server.registerTool(
   'log_tail',
   {
     description:
-      '특정 연결의 특정 파일에서 마지막 N줄을 반환. 자동 감지된 타임스탬프·레벨 포함. 어떤 fileName을 쓸지 모르면 log_list_files로 먼저 확인 (보통 가장 최근 mtime 파일).',
+      '**[좁은 도구] 마지막 N줄 raw 반환.** 사용자가 "마지막 50줄", "최근 100줄" 같이 명시적으로 라인 수 요청한 경우에만 사용. "에러 분석/확인" 같은 의도면 log_analyze가 정답 — 이 도구 쓰지 마라. lastN > 500은 토큰 과소비, 권장 ≤ 200.',
     inputSchema: {
       alias: z.string().describe('로그 연결 별칭'),
       fileName: z
         .string()
         .describe('폴더 안 파일명 (경로 X). log_list_files 결과의 name 그대로 사용.'),
-      lastN: z.number().int().min(1).max(5000).optional().describe('가져올 라인 수 (기본 100)')
+      lastN: z.number().int().min(1).max(5000).optional().describe('가져올 라인 수 (기본 100, 권장 ≤200)')
     }
   },
   async ({ alias, fileName, lastN }) => {
@@ -288,12 +304,12 @@ server.registerTool(
   'log_search',
   {
     description:
-      '특정 연결의 특정 파일에서 정규식 패턴 매칭. 마지막 lastN줄에서 검색 (기본 1000). ERROR 패턴 분석, 특정 사용자 ID 추적 등에 사용.',
+      '**[좁은 도구] 정규식 매치 라인만 raw 반환.** 사용자가 명시적 패턴/문자열 지정한 경우에만 사용 (예: "userId=12345 추적", "OutOfMemoryError 라인"). "에러 있나/분석/확인" 같은 광범위 의도면 log_analyze가 정답 — 이 도구 쓰지 마라. lastN은 검색 범위 라인 수 — **lastN > 500은 토큰 과소비, 권장 ≤ 200**. 결과가 매치 N개면 N×라인 길이만큼 토큰 소비. log_analyze 후 추가 컨텍스트 필요할 때 좁은 패턴(.* 남발 X) + lastN ≤ 200으로 호출.',
     inputSchema: {
       alias: z.string().describe('로그 연결 별칭'),
       fileName: z.string().describe('폴더 안 파일명 (log_list_files 결과의 name)'),
-      pattern: z.string().describe('검색 정규식 (대소문자 무시)'),
-      lastN: z.number().int().min(1).max(5000).optional().describe('검색 범위 라인 수 (기본 1000)')
+      pattern: z.string().describe('검색 정규식 (대소문자 무시). 가능한 좁게.'),
+      lastN: z.number().int().min(1).max(5000).optional().describe('검색 범위 라인 수 (기본 1000, 권장 ≤200)')
     }
   },
   async ({ alias, fileName, pattern, lastN }) => {

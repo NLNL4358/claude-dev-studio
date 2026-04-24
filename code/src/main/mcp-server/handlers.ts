@@ -20,6 +20,7 @@ import * as git from '@main/git/gitService';
 import { gateSql } from '@main/safety/safetyGate';
 import { getCurrentWebUrl, setCurrentWebUrl } from '@main/web/webState';
 import {
+  analyzeFile as logAnalyzeFile,
   getAroundFile as logGetAroundFile,
   listFiles as logListFiles,
   searchFile as logSearchFile,
@@ -242,6 +243,13 @@ export function registerMcpToolHandlers(deps: RegisterDeps): void {
     const alias = String(input.alias);
     const source = pickLogSourceByAlias(logSourceRepo, alias);
     return logListFiles(source.id);
+  });
+
+  registerToolHandler('log.analyze', async (input) => {
+    const alias = String(input.alias);
+    const fileName = String(input.fileName);
+    const source = pickLogSourceByAlias(logSourceRepo, alias);
+    return logAnalyzeFile(source.id, fileName);
   });
 
   registerToolHandler('log.tail', async (input) => {
